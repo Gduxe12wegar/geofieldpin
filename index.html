@@ -1,0 +1,2529 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="GeoFieldPin">
+  <meta name="mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+  <title>GeoFieldPin — 野外地質野帳 ＋ クリノメーター</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #ffffff;
+      --surface-sub: #f1f5f9;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --text-sub: #334155;
+      --text-muted: #64748b;
+      --primary: #0284c7;
+      --primary-bg: #e0f2fe;
+      --emerald: #059669;
+      --emerald-bg: #d1fae5;
+      --amber: #d97706;
+      --rose: #e11d48;
+      --rose-bg: #ffe4e6;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      user-select: none;
+    }
+
+    input, textarea, select { user-select: text; }
+
+    /* ===== Map Canvas ===== */
+    #map {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      background: #1e293b;
+    }
+
+    /* ===== Top Header (Compact 1-row for Mobile) ===== */
+    .top-bar {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 0px) + 8px);
+      left: 10px;
+      right: 10px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .top-bar > * { pointer-events: auto; }
+
+    .brand-pill {
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 14px;
+      padding: 6px 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+    }
+
+    .brand-logo {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #0284c7, #10b981);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 13px;
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    .net-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #34d399;
+      margin-right: 3px;
+    }
+    .net-dot.offline { background: #fbbf24; }
+
+    .top-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .top-btn {
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 14px;
+      padding: 8px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+      min-height: 40px;
+    }
+    .top-btn:active { transform: scale(0.96); }
+
+    /* ===== Tap Place Banner ===== */
+    .tap-banner {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 0px) + 58px);
+      left: 12px;
+      right: 12px;
+      max-width: 420px;
+      margin: 0 auto;
+      z-index: 19;
+      background: #0284c7;
+      color: #ffffff;
+      padding: 10px 14px;
+      border-radius: 14px;
+      font-size: 13px;
+      font-weight: 800;
+      box-shadow: 0 6px 20px rgba(2, 132, 199, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .tap-banner.hidden { display: none; }
+
+    .attr-bar {
+      position: fixed;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 68px);
+      left: 10px;
+      z-index: 17;
+      max-width: calc(100vw - 74px);
+      background: rgba(15, 23, 42, 0.78);
+      color: #e2e8f0;
+      font-size: 9.5px;
+      line-height: 1.3;
+      padding: 3px 8px;
+      border-radius: 7px;
+      pointer-events: none;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* ===== Right Floating Map FABs (Thumb-friendly 46px) ===== */
+    .map-fabs {
+      position: fixed;
+      right: 10px;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 84px);
+      z-index: 18;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .fab-circle {
+      width: 46px;
+      height: 46px;
+      border-radius: 15px;
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      font-size: 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+    }
+    .fab-circle span { font-size: 9px; font-weight: 700; margin-top: 1px; color: #cbd5e1; }
+    .fab-circle.active { background: #0284c7; border-color: #38bdf8; }
+    .fab-circle:active { transform: scale(0.95); }
+
+    /* ===== Bottom Primary Dock (Big Touch Targets) ===== */
+    .bottom-dock {
+      position: fixed;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+      left: 10px;
+      right: 10px;
+      z-index: 20;
+      max-width: 640px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 8px;
+    }
+
+    .dock-btn {
+      border: none;
+      border-radius: 15px;
+      min-height: 52px;
+      padding: 8px 6px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+      line-height: 1.15;
+    }
+    .dock-btn .ico { font-size: 16px; }
+    .dock-btn:active { transform: scale(0.97); }
+    .dock-blue { background: linear-gradient(135deg, #0284c7, #2563eb); color: #fff; }
+    .dock-green { background: linear-gradient(135deg, #059669, #0d9488); color: #fff; }
+    .dock-slate { background: rgba(15, 23, 42, 0.94); color: #f8fafc; border: 1px solid rgba(148, 163, 184, 0.3); }
+
+    /* ===== Bottom Sheet & Tabbed Field Notebook ===== */
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(2, 6, 23, 0.65);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .sheet-backdrop.center { align-items: center; padding: 12px; }
+    .sheet-backdrop.hidden { display: none !important; }
+
+    .sheet-panel {
+      background: var(--surface);
+      color: var(--text);
+      width: 100%;
+      max-width: 640px;
+      height: 86vh;
+      border-radius: 22px 22px 0 0;
+      box-shadow: 0 -10px 34px rgba(0, 0, 0, 0.38);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    .sheet-backdrop.center .sheet-panel {
+      height: auto;
+      max-height: 88vh;
+      border-radius: 20px;
+    }
+
+    .sheet-grabber {
+      width: 40px;
+      height: 4px;
+      border-radius: 999px;
+      background: #cbd5e1;
+      margin: 8px auto 2px;
+      flex-shrink: 0;
+    }
+
+    .sheet-head {
+      padding: 6px 14px 10px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .sheet-title-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .sheet-title-group h2 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      font-family: var(--font-mono);
+    }
+
+    /* Segmented Tabs inside Spot Sheet (Prevents Endless Scrolling on Mobile) */
+    .tab-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+      padding: 8px 12px;
+      background: var(--surface-sub);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .tab-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-sub);
+      border-radius: 11px;
+      padding: 9px 4px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .tab-btn.active {
+      background: #ffffff;
+      color: var(--primary);
+      border-color: var(--border);
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+    }
+
+    .tab-badge {
+      background: var(--primary-bg);
+      color: var(--primary);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 999px;
+    }
+
+    .sheet-body {
+      padding: 12px 14px 24px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+    }
+
+    .tab-pane.hidden { display: none; }
+
+    /* Controls (16px font-size prevents iOS Safari auto-zoom on focus!) */
+    input[type="text"], input[type="number"], textarea, select {
+      font-family: inherit;
+      font-size: 16px;
+      color: var(--text);
+      background: #ffffff;
+      border: 1.5px solid var(--border);
+      border-radius: 11px;
+      padding: 10px 12px;
+      width: 100%;
+      outline: none;
+    }
+    input:focus, textarea:focus, select:focus { border-color: var(--primary); }
+    textarea { min-height: 110px; resize: vertical; line-height: 1.55; }
+    .mono { font-family: var(--font-mono); }
+
+    .lbl {
+      display: block;
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-sub);
+      margin-bottom: 4px;
+    }
+
+    .btn {
+      font-family: inherit;
+      border: 1.5px solid var(--border);
+      background: #ffffff;
+      color: var(--text);
+      border-radius: 12px;
+      min-height: 42px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-blue { background: #0284c7; border-color: #0284c7; color: #fff; }
+    .btn-green { background: #059669; border-color: #059669; color: #fff; }
+    .btn-amber { background: #d97706; border-color: #d97706; color: #fff; }
+    .btn-red { background: var(--rose-bg); border-color: var(--rose); color: var(--rose); }
+
+    .card-box {
+      background: var(--surface-sub);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+
+    /* Lithology Chips */
+    .chip-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      padding: 7px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1.5px solid var(--border);
+      background: #ffffff;
+      color: var(--text-sub);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .chip.active {
+      border-color: var(--primary);
+      background: var(--primary-bg);
+      color: var(--primary);
+    }
+
+    /* Structure Card */
+    .st-card {
+      background: #ffffff;
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    /* Media Grid (2 columns on mobile for easy viewing) */
+    .media-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .media-card {
+      position: relative;
+      aspect-ratio: 4 / 3;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1.5px solid var(--border);
+      background: #e2e8f0;
+      cursor: pointer;
+    }
+    .media-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .media-badge {
+      position: absolute;
+      left: 6px;
+      bottom: 6px;
+      background: rgba(15, 23, 42, 0.82);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 7px;
+      border-radius: 6px;
+    }
+    .media-del {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.82);
+      color: #fda4af;
+      border: none;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    /* ===== Embedded GeoStereo Clinometer Screen ===== */
+    .clino-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 55;
+      background: #080c14;
+      color: #f1f5f9;
+      display: flex;
+      flex-direction: column;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .clino-overlay.hidden { display: none !important; }
+
+    .clino-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: #0f172a;
+      border-bottom: 1px solid #1e293b;
+      gap: 8px;
+    }
+
+    .clino-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 12px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-width: 520px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .clino-readout {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+      text-align: center;
+    }
+
+    .clino-box {
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 8px 4px;
+    }
+    .clino-box .k { font-size: 10px; font-weight: 700; color: #38bdf8; }
+    .clino-box .v { font-family: var(--font-mono); font-size: 24px; font-weight: 800; color: #fff; margin: 2px 0; }
+    .clino-box .s { font-family: var(--font-mono); font-size: 13px; font-weight: 700; color: #34d399; }
+
+    .stereo-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 260px;
+      aspect-ratio: 1;
+      margin: 0 auto;
+    }
+    #stereo-canvas { width: 100%; height: 100%; display: block; }
+    #bubble-canvas { position: absolute; top: 0; left: 0; width: 44px; height: 44px; }
+
+    /* ===== Sketch Editor Overlay ===== */
+    .sketch-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: #020617;
+      color: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .sketch-overlay.hidden { display: none !important; }
+    .sketch-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: #0f172a;
+      border-bottom: 1px solid #334155;
+    }
+    .sketch-stage { flex: 1; position: relative; overflow: hidden; touch-action: none; }
+    #sketch-canvas { width: 100%; height: 100%; display: block; }
+    .sketch-tools {
+      background: #0f172a;
+      border-top: 1px solid #334155;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .sk-row { display: flex; gap: 6px; overflow-x: auto; align-items: center; }
+    .sk-btn {
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #e2e8f0;
+      padding: 8px 11px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .sk-btn.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    .swatch { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #475569; flex-shrink: 0; cursor: pointer; }
+    .swatch.active { border-color: #fff; transform: scale(1.12); }
+
+    .sd-pin-icon { background: none !important; border: none !important; overflow: visible; }
+    .sd-pin-icon svg { overflow: visible; display: block; }
+
+    #toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 74px);
+      transform: translateX(-50%) translateY(14px);
+      background: rgba(15, 23, 42, 0.96);
+      color: #fff;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      padding: 9px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 90;
+      max-width: 92vw;
+      text-align: center;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+
+  <!-- 地図キャンバス -->
+  <div id="map"></div>
+
+  <!-- 上部バー（スマホ1行収まり） -->
+  <div class="top-bar">
+    <div class="brand-pill">
+      <div class="brand-logo">GP</div>
+      <div>
+        <div style="font-size:13px;font-weight:800;line-height:1.1;">GeoFieldPin</div>
+        <div style="font-size:10px;color:#cbd5e1;margin-top:2px;">
+          <span id="net-dot" class="net-dot"></span><span id="net-txt">オンライン</span> ・ <span id="spot-total-lbl">0地点</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <button type="button" class="top-btn" id="btn-layers">🗺️ 地図</button>
+      <button type="button" class="top-btn" id="btn-global-stereo">🧭 ネット</button>
+      <button type="button" class="top-btn" id="btn-data-menu">💾 保存</button>
+    </div>
+  </div>
+
+  <!-- 地図タップ配置バナー -->
+  <div id="tap-banner" class="tap-banner hidden">
+    <span>📍 ピンを刺す場所をタップ</span>
+    <button type="button" id="btn-cancel-tap" style="background:rgba(0,0,0,0.3);border:none;color:#fff;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;">中止</button>
+  </div>
+
+  <div id="map-attr-bar" class="attr-bar">出典: 地理院タイル（国土地理院） / 20万分の1日本シームレス地質図V2（産総研 地質調査総合センター）</div>
+  <!-- 右下フローティングボタン（親指で押しやすい位置） -->
+  <div class="map-fabs">
+    <button type="button" class="fab-circle" id="btn-locate-me" title="現在地へ移動">🎯<span>現在地</span></button>
+    <button type="button" class="fab-circle" id="btn-drag-pins" title="ピン移動">✥<span>移動</span></button>
+    <button type="button" class="fab-circle" id="btn-spot-list" title="全地点一覧">📋<span>一覧</span></button>
+  </div>
+
+  <!-- 下部メイン操作ドック -->
+  <div class="bottom-dock">
+    <button type="button" class="dock-btn dock-blue" id="btn-add-gps">
+      <span class="ico">📍</span>
+      <span>現在地にピン＋測定</span>
+    </button>
+    <button type="button" class="dock-btn dock-green" id="btn-add-tap">
+      <span class="ico">👆</span>
+      <span>地図タップでピン</span>
+    </button>
+  </div>
+
+  <!-- ★ スポット野帳ボトムシート（3タブ構成でスマホでも迷わない） -->
+  <div class="sheet-backdrop hidden" id="spot-sheet">
+    <div class="sheet-panel">
+      <div class="sheet-grabber"></div>
+      <div class="sheet-head">
+        <div class="sheet-title-group">
+          <span id="sheet-dot" style="width:14px;height:14px;border-radius:50%;background:#0284c7;flex-shrink:0;"></span>
+          <div>
+            <h2 id="sheet-title">Loc.01</h2>
+            <div id="sheet-coords" class="mono" style="font-size:11px;color:var(--text-muted);"></div>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn btn-red" id="btn-del-spot" style="min-height:36px;padding:4px 10px;font-size:12px;">削除</button>
+          <button type="button" class="btn" id="btn-close-sheet" style="min-height:36px;padding:4px 12px;font-size:12px;">閉じる</button>
+        </div>
+      </div>
+
+      <!-- 3タブ切替バー -->
+      <div class="tab-bar">
+        <button type="button" class="tab-btn active" data-tab="memo">📝 メモ・岩相</button>
+        <button type="button" class="tab-btn" data-tab="struct">🧭 走向傾斜 <span class="tab-badge" id="badge-struct">0</span></button>
+        <button type="button" class="tab-btn" data-tab="media">📷 写真・描画 <span class="tab-badge" id="badge-media">0</span></button>
+      </div>
+
+      <div class="sheet-body">
+        <!-- タブ1: メモ・岩相 -->
+        <div class="tab-pane" id="pane-memo">
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div class="grid-2">
+              <div>
+                <label class="lbl" for="sp-code">地点ID</label>
+                <input type="text" id="sp-code" class="mono" placeholder="Loc.01">
+              </div>
+              <div>
+                <label class="lbl" for="sp-sample">試料番号</label>
+                <input type="text" id="sp-sample" class="mono" placeholder="YI-01">
+              </div>
+            </div>
+
+            <div class="card-box">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+                <span class="lbl" style="margin:0;">🪨 岩相・地質区分 ＆ ピン色</span>
+                <button type="button" class="btn" id="btn-open-add-lith" style="min-height:32px;padding:4px 10px;font-size:11px;">＋ 岩相追加</button>
+              </div>
+              <div class="chip-wrap" id="sp-lith-chips" style="margin-bottom:8px;"></div>
+              <div style="display:flex;gap:8px;">
+                <input type="text" id="sp-lith" placeholder="岩相名（自由入力可）">
+                <input type="color" id="sp-color" value="#0284c7" style="width:48px;height:44px;padding:2px;border-radius:10px;border:1.5px solid var(--border);background:#fff;cursor:pointer;">
+              </div>
+            </div>
+
+            <div class="card-box">
+              <span class="lbl">📝 観察メモ（ワンタップ見出し挿入）</span>
+              <div class="chip-wrap" style="margin-bottom:8px;">
+                <button type="button" class="chip tpl-chip" data-tpl="【岩相・産状】">＋岩相</button>
+                <button type="button" class="chip tpl-chip" data-tpl="【構造・変形】">＋構造</button>
+                <button type="button" class="chip tpl-chip" data-tpl="【剪断センス】">＋センス</button>
+                <button type="button" class="chip tpl-chip" data-tpl="【試料採取】">＋試料</button>
+              </div>
+              <textarea id="sp-memo" placeholder="露頭の観察記録、粒度、断層ガウジ・カタクレーサイトの性状などを記入..."></textarea>
+            </div>
+
+            <div>
+              <label class="lbl" for="sp-time">記録日時</label>
+              <input type="text" id="sp-time" class="mono">
+            </div>
+          </div>
+        </div>
+
+        <!-- タブ2: 走向傾斜（GeoStereoクリノメーター） -->
+        <div class="tab-pane hidden" id="pane-struct">
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <button type="button" class="btn btn-blue" id="btn-launch-clino" style="width:100%;min-height:50px;font-size:15px;">
+              📱 スマホを当てて走向傾斜を測定
+            </button>
+
+            <div class="card-box">
+              <span class="lbl">⌨️ 数値で直接追加</span>
+              <div class="grid-3" style="margin-bottom:8px;">
+                <select id="in-st-type">
+                  <option value="S0">層理 (S0)</option>
+                  <option value="S1">片理 (S1)</option>
+                  <option value="F">断層 (F)</option>
+                  <option value="J">節理 (J)</option>
+                  <option value="V">脈 (V)</option>
+                  <option value="L">条線 (L)</option>
+                </select>
+                <input type="number" id="in-st-strike" min="0" max="360" placeholder="走向">
+                <input type="number" id="in-st-dip" min="0" max="90" placeholder="傾斜">
+              </div>
+              <div style="display:flex;gap:8px;">
+                <input type="text" id="in-st-note" placeholder="メモ (例: 正断層センス)">
+                <button type="button" class="btn btn-blue" id="btn-add-st-manual" style="flex-shrink:0;">追加</button>
+              </div>
+            </div>
+
+            <div>
+              <span class="lbl">この地点の記録済み姿勢データ</span>
+              <div id="sp-struct-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- タブ3: 写真・お絵描きスケッチ -->
+        <div class="tab-pane hidden" id="pane-media">
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <div class="grid-2">
+              <button type="button" class="btn btn-blue" id="btn-sp-photo" style="min-height:48px;">📷 写真を追加して描く</button>
+              <button type="button" class="btn btn-green" id="btn-sp-blank" style="min-height:48px;">✏️ 白紙スケッチを描く</button>
+            </div>
+            <input type="file" id="input-sp-photo" accept="image/*" multiple style="display:none;">
+            <div class="media-grid" id="sp-media-grid"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- レイヤー・地質図・オフライン保存モーダル -->
+  <div class="sheet-backdrop center hidden" id="layer-modal">
+    <div class="sheet-panel" style="max-width:440px;">
+      <div class="sheet-head">
+        <h2 style="font-size:15px;font-family:var(--font-sans);">🗺️ 地図・地質図・オフライン保存</h2>
+        <button type="button" class="btn" id="btn-close-layers" style="min-height:36px;">閉じる</button>
+      </div>
+      <div class="sheet-body">
+        <div class="card-box">
+          <span class="lbl">ベース地図</span>
+          <div class="chip-wrap" id="base-layer-chips">
+            <button type="button" class="chip active" data-base="gsi_pale">地理院 淡色</button>
+            <button type="button" class="chip" data-base="gsi_std">地理院 標準</button>
+            <button type="button" class="chip" data-base="gsi_photo">地理院 航空</button>
+          </div>
+        </div>
+
+        <div class="card-box">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+            <span class="lbl" style="margin:0;">産総研 シームレス地質図V2</span>
+            <label style="display:flex;align-items:center;gap:5px;font-size:13px;font-weight:700;cursor:pointer;">
+              <input type="checkbox" id="chk-geol" checked style="width:18px;height:18px;"> 表示
+            </label>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;font-size:12px;">
+            <span>透過:</span>
+            <input type="range" id="rng-geol-opacity" min="0" max="100" value="55" style="flex:1;">
+            <span id="lbl-geol-opacity" class="mono" style="font-weight:700;">55%</span>
+          </div>
+        </div>
+
+        <div class="card-box">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+            <span class="lbl" style="margin:0;">📥 オフライン地図保存</span>
+            <span id="cache-stat" class="mono" style="font-size:11px;color:var(--primary);font-weight:700;">確認中</span>
+          </div>
+          <div class="grid-2">
+            <button type="button" class="btn btn-blue" id="btn-prefetch-tiles">📥 表示範囲を保存</button>
+            <button type="button" class="btn btn-red" id="btn-clear-tiles">🗑️ キャッシュ削除</button>
+          </div>
+          <div id="prefetch-progress" style="font-size:12px;color:var(--primary);font-weight:700;margin-top:6px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全体ステレオネットモーダル -->
+  <div class="sheet-backdrop center hidden" id="global-stereo-modal">
+    <div class="sheet-panel" style="max-width:440px;">
+      <div class="sheet-head">
+        <h2 style="font-size:15px;font-family:var(--font-sans);">🧭 全スポット シュミットネット</h2>
+        <button type="button" class="btn" id="btn-close-global-stereo" style="min-height:36px;">閉じる</button>
+      </div>
+      <div class="sheet-body" style="align-items:center;">
+        <div style="width:100%;max-width:290px;aspect-ratio:1;">
+          <canvas id="global-stereo-canvas" style="width:100%;height:100%;display:block;"></canvas>
+        </div>
+        <div id="global-stereo-summary" style="font-size:13px;font-weight:700;color:var(--text-sub);text-align:center;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全スポット一覧モーダル -->
+  <div class="sheet-backdrop center hidden" id="list-modal">
+    <div class="sheet-panel" style="max-width:480px;">
+      <div class="sheet-head">
+        <h2 style="font-size:15px;font-family:var(--font-sans);">📋 記録スポット一覧 (<span id="list-modal-cnt">0</span>)</h2>
+        <button type="button" class="btn" id="btn-close-list" style="min-height:36px;">閉じる</button>
+      </div>
+      <div id="list-bulk-bar" style="padding:8px 14px;background:var(--surface-sub);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;flex-shrink:0;">
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button type="button" class="btn" id="btn-list-select-all" style="min-height:34px;padding:4px 10px;font-size:12px;">全選択</button>
+          <button type="button" class="btn" id="btn-list-clear-sel" style="min-height:34px;padding:4px 10px;font-size:12px;">選択解除</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button type="button" class="btn btn-red" id="btn-list-del-selected" style="min-height:34px;padding:4px 10px;font-size:12px;">選択を削除 (<span id="list-sel-cnt">0</span>)</button>
+          <button type="button" class="btn btn-red" id="btn-list-del-all" style="min-height:34px;padding:4px 10px;font-size:12px;">全削除</button>
+        </div>
+      </div>
+      <div class="sheet-body" id="spot-list-container"></div>
+    </div>
+  </div>
+
+  <!-- データ出力・バックアップモーダル -->
+  <div class="sheet-backdrop center hidden" id="data-modal">
+    <div class="sheet-panel" style="max-width:440px;">
+      <div class="sheet-head">
+        <h2 style="font-size:15px;font-family:var(--font-sans);">💾 データ出力 ＆ バックアップ</h2>
+        <button type="button" class="btn" id="btn-close-data" style="min-height:36px;">閉じる</button>
+      </div>
+      <div class="sheet-body">
+        <div class="grid-2">
+          <button type="button" class="btn btn-blue" id="btn-out-geojson">🗺️ GeoJSON</button>
+          <button type="button" class="btn btn-green" id="btn-out-csv">📊 CSV一覧表</button>
+          <button type="button" class="btn btn-amber" id="btn-out-txt">🧭 Stereonet TXT</button>
+          <button type="button" class="btn" id="btn-out-report">📄 HTML野帳</button>
+        </div>
+        <div class="card-box">
+          <span class="lbl">丸ごとバックアップ (.json)</span>
+          <div class="grid-2">
+            <button type="button" class="btn btn-blue" id="btn-backup-save">💾 保存する</button>
+            <label class="btn btn-green" style="cursor:pointer;">
+              📂 復元する
+              <input type="file" id="input-backup-load" accept=".json,application/json" style="display:none;">
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 独自岩相追加モーダル -->
+  <div class="sheet-backdrop center hidden" id="lith-modal">
+    <div class="sheet-panel" style="max-width:360px;">
+      <div class="sheet-head">
+        <h2 style="font-size:15px;font-family:var(--font-sans);">🪨 岩相・ピン色を追加</h2>
+        <button type="button" class="btn" id="btn-close-lith-modal" style="min-height:36px;">閉じる</button>
+      </div>
+      <div class="sheet-body">
+        <input type="text" id="new-lith-name" placeholder="例: 珪質泥岩, メランジュ基質">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="font-size:13px;font-weight:700;">ピンカラー:</span>
+          <input type="color" id="new-lith-color" value="#0d9488" style="width:56px;height:40px;border:1.5px solid var(--border);border-radius:10px;background:#fff;">
+        </div>
+        <button type="button" class="btn btn-blue" id="btn-save-new-lith">追加する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ★ GeoStereo 内蔵クリノメーター画面 -->
+  <div class="clino-overlay hidden" id="clino-overlay">
+    <div class="clino-head">
+      <button type="button" class="sk-btn" id="btn-close-clino">← 野帳へ</button>
+      <div style="text-align:center;">
+        <div id="clino-spot-name" class="mono" style="font-size:14px;font-weight:800;color:#38bdf8;">Loc.01</div>
+        <div id="clino-sensor-status" style="font-size:10px;color:#94a3b8;">センサー待機中</div>
+      </div>
+      <div style="display:flex;gap:5px;">
+        <button type="button" class="sk-btn" id="btn-clino-sim">テスト</button>
+        <button type="button" class="sk-btn active" id="btn-clino-start">開始</button>
+      </div>
+    </div>
+
+    <div class="clino-body">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0f172a;padding:8px 10px;border-radius:12px;border:1px solid #1e293b;">
+        <select id="clino-plane-type" style="width:auto;padding:6px 10px;font-size:14px;background:#1e293b;color:#fff;border-color:#334155;">
+          <option value="S0">層理面 (S0)</option>
+          <option value="S1">劈開・片理 (S1)</option>
+          <option value="F">断層面 (F)</option>
+          <option value="J">節理 (J)</option>
+          <option value="V">鉱物脈 (V)</option>
+          <option value="L">条線 (L)</option>
+        </select>
+        <div style="display:flex;align-items:center;gap:4px;">
+          <span style="font-size:12px;color:#94a3b8;">偏角:</span>
+          <input type="number" id="clino-declination" step="0.1" value="-7.5" style="width:74px;padding:6px 8px;font-size:14px;text-align:right;background:#1e293b;color:#38bdf8;border-color:#334155;" class="mono">
+          <span style="font-size:12px;color:#94a3b8;">°</span>
+        </div>
+      </div>
+
+      <div id="clino-sim-panel" class="hidden" style="background:#0f172a;border:1px solid #d97706;border-radius:12px;padding:8px 10px;">
+        <div class="grid-2" style="font-size:12px;">
+          <div>
+            <div>走向: <span id="sim-s-lbl" class="mono" style="color:#38bdf8;font-weight:700;">045°</span></div>
+            <input type="range" id="sim-s-rng" min="0" max="359" value="45" style="width:100%;">
+          </div>
+          <div>
+            <div>傾斜: <span id="sim-d-lbl" class="mono" style="color:#34d399;font-weight:700;">35°</span></div>
+            <input type="range" id="sim-d-rng" min="0" max="90" value="35" style="width:100%;">
+          </div>
+        </div>
+      </div>
+
+      <div class="clino-readout">
+        <div class="clino-box">
+          <div class="k">STRIKE (走向)</div>
+          <div class="v" id="clino-strike">045°</div>
+          <div class="s" id="clino-quad">N45°E</div>
+        </div>
+        <div class="clino-box">
+          <div class="k" style="color:#34d399;">DIP (傾斜)</div>
+          <div class="v" id="clino-dip">35°</div>
+          <div class="s" id="clino-dip-card">35°SE</div>
+        </div>
+        <div class="clino-box">
+          <div class="k" style="color:#c084fc;">DIP DIR / 極</div>
+          <div class="v" id="clino-dipdir">135°</div>
+          <div class="s" style="color:#d8b4fe;" id="clino-pole">極 315°</div>
+        </div>
+      </div>
+
+      <div class="stereo-wrap">
+        <canvas id="stereo-canvas"></canvas>
+        <canvas id="bubble-canvas"></canvas>
+      </div>
+
+      <input type="text" id="clino-note" placeholder="測定メモ (例: 砂岩層理, 逆断層面)" style="background:#0f172a;color:#fff;border-color:#334155;">
+      <button type="button" id="btn-clino-record" style="background:linear-gradient(135deg,#0284c7,#059669);border:none;color:#fff;min-height:52px;border-radius:14px;font-size:16px;font-weight:800;cursor:pointer;">
+        ● このピン地点に記録する
+      </button>
+    </div>
+  </div>
+
+  <!-- お絵描きスケッチエディタ -->
+  <div class="sketch-overlay hidden" id="sketch-overlay">
+    <div class="sketch-top">
+      <button type="button" class="sk-btn" id="sk-cancel">中止</button>
+      <span id="sk-title" style="font-size:13px;font-weight:800;">スケッチ編集</span>
+      <div style="display:flex;gap:6px;">
+        <button type="button" class="sk-btn" id="sk-undo">↩ 戻す</button>
+        <button type="button" class="sk-btn active" id="sk-save">✓ 保存</button>
+      </div>
+    </div>
+    <div class="sketch-stage" id="sketch-stage">
+      <canvas id="sketch-canvas"></canvas>
+    </div>
+    <div class="sketch-tools">
+      <div class="sk-row">
+        <button type="button" class="sk-btn active" data-sk-tool="pen">✏️ ペン</button>
+        <button type="button" class="sk-btn" data-sk-tool="line">╱ 直線</button>
+        <button type="button" class="sk-btn" data-sk-tool="arrow">➔ 矢印</button>
+        <button type="button" class="sk-btn" data-sk-tool="stamp">🏷️ 記号</button>
+        <button type="button" class="sk-btn" data-sk-tool="eraser">🧹 消去</button>
+        <button type="button" class="sk-btn" id="sk-reset">🔍 全体</button>
+      </div>
+      <div class="sk-row hidden" id="sk-stamp-row">
+        <button type="button" class="sk-btn active" data-stamp="N →">N →</button>
+        <button type="button" class="sk-btn" data-stamp="S0">S0</button>
+        <button type="button" class="sk-btn" data-stamp="S1">S1</button>
+        <button type="button" class="sk-btn" data-stamp="断層">断層</button>
+        <button type="button" class="sk-btn" data-stamp="脈">脈</button>
+        <button type="button" class="sk-btn" id="sk-custom-txt">＋文字</button>
+      </div>
+      <div class="sk-row">
+        <button type="button" class="swatch active" data-sk-color="#ef4444" style="background:#ef4444;"></button>
+        <button type="button" class="swatch" data-sk-color="#f59e0b" style="background:#f59e0b;"></button>
+        <button type="button" class="swatch" data-sk-color="#10b981" style="background:#10b981;"></button>
+        <button type="button" class="swatch" data-sk-color="#38bdf8" style="background:#38bdf8;"></button>
+        <button type="button" class="swatch" data-sk-color="#ffffff" style="background:#ffffff;"></button>
+        <button type="button" class="swatch" data-sk-color="#0f172a" style="background:#0f172a;"></button>
+        <button type="button" class="sk-btn" data-sk-w="2">細</button>
+        <button type="button" class="sk-btn active" data-sk-w="4">中</button>
+        <button type="button" class="sk-btn" data-sk-w="8">太</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    const STORAGE_KEY = 'geofieldpin_integrated_v1';
+    const DB_NAME = 'geofieldpin_media_v1';
+    const STORE_NAME = 'images';
+    const ASSET_CACHE = 'geofieldpin-assets-v1';
+    const TILE_CACHE = 'geofieldpin-tiles-v1';
+
+    const LEAFLET_CSS = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';
+    const LEAFLET_JS = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+
+    const DEFAULT_LITHS = [
+      { name: '砂岩', color: '#d97706' },
+      { name: '泥岩', color: '#475569' },
+      { name: '砂泥互層', color: '#0284c7' },
+      { name: 'チャート', color: '#e11d48' },
+      { name: '緑色岩', color: '#059669' },
+      { name: '石灰岩', color: '#0ea5e9' },
+      { name: '断層破砕帯', color: '#dc2626' },
+      { name: '花崗岩類', color: '#ec4899' }
+    ];
+
+    const app = {
+      spots: [],
+      activeSpotId: null,
+      lithPresets: [...DEFAULT_LITHS],
+      baseLayer: 'gsi_pale',
+      geolVisible: true,
+      geolOpacity: 0.55,
+      declination: -7.5,
+      tapPlaceMode: false,
+      dragPinsMode: false,
+      map: null,
+      baseTileLayer: null,
+      geolTileLayer: null,
+      markersLayer: null,
+      meMarker: null
+    };
+
+    const thumbUrls = new Map();
+
+    /* ===== IndexedDB ===== */
+    let dbPromise = null;
+    function openDb() {
+      if (dbPromise) return dbPromise;
+      dbPromise = new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          if (!req.result.objectStoreNames.contains(STORE_NAME)) {
+            req.result.createObjectStore(STORE_NAME, { keyPath: 'id' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      return dbPromise;
+    }
+
+    async function dbPut(item) {
+      const db = await openDb();
+      return new Promise((res, rej) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put(item);
+        tx.oncomplete = () => res();
+        tx.onerror = () => rej(tx.error);
+      });
+    }
+
+    async function dbGet(id) {
+      const db = await openDb();
+      return new Promise((res, rej) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const r = tx.objectStore(STORE_NAME).get(id);
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
+    }
+
+    async function dbDelete(id) {
+      const db = await openDb();
+      return new Promise((res, rej) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).delete(id);
+        tx.oncomplete = () => res();
+        tx.onerror = () => rej(tx.error);
+      });
+    }
+
+    /* ===== Persistence ===== */
+    function saveAll() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          spots: app.spots,
+          activeSpotId: app.activeSpotId,
+          lithPresets: app.lithPresets,
+          baseLayer: app.baseLayer,
+          geolVisible: app.geolVisible,
+          geolOpacity: app.geolOpacity,
+          declination: app.declination
+        }));
+      } catch (e) {}
+      document.getElementById('spot-total-lbl').textContent = `${app.spots.length}地点`;
+    }
+
+    function loadAll() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const d = JSON.parse(raw);
+          if (Array.isArray(d.spots)) app.spots = d.spots;
+          if (d.activeSpotId) app.activeSpotId = d.activeSpotId;
+          if (Array.isArray(d.lithPresets) && d.lithPresets.length) app.lithPresets = d.lithPresets;
+          if (d.baseLayer && BASE_LAYERS[d.baseLayer]) app.baseLayer = d.baseLayer;
+          else app.baseLayer = 'gsi_pale';
+          if (typeof d.geolVisible === 'boolean') app.geolVisible = d.geolVisible;
+          if (typeof d.geolOpacity === 'number') app.geolOpacity = d.geolOpacity;
+          if (typeof d.declination === 'number') app.declination = d.declination;
+        }
+      } catch (e) {}
+      document.getElementById('spot-total-lbl').textContent = `${app.spots.length}地点`;
+      document.getElementById('clino-declination').value = app.declination;
+    }
+
+    function getActiveSpot() {
+      return app.spots.find(s => s.id === app.activeSpotId) || null;
+    }
+
+    function nowStr() {
+      const d = new Date();
+      const p = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove('show'), 2300);
+    }
+
+    function escapeHtml(v) {
+      return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    /* ===== Network Status ===== */
+    function updateNetBadge() {
+      const dot = document.getElementById('net-dot');
+      const txt = document.getElementById('net-txt');
+      if (navigator.onLine) {
+        dot.classList.remove('offline');
+        txt.textContent = 'オンライン';
+      } else {
+        dot.classList.add('offline');
+        txt.textContent = '圏外';
+      }
+    }
+    window.addEventListener('online', updateNetBadge);
+    window.addEventListener('offline', updateNetBadge);
+
+    /* ===== Offline Asset & Tile Cache ===== */
+    async function fetchAndCache(cacheName, url) {
+      if ('caches' in window) {
+        const cache = await caches.open(cacheName);
+        const hit = await cache.match(url);
+        if (hit) return hit;
+        const res = await fetch(url);
+        if (res.ok) cache.put(url, res.clone());
+        return res;
+      }
+      return fetch(url);
+    }
+
+    async function ensureLeaflet() {
+      if (window.L) return;
+      const [cssRes, jsRes] = await Promise.all([
+        fetchAndCache(ASSET_CACHE, LEAFLET_CSS),
+        fetchAndCache(ASSET_CACHE, LEAFLET_JS)
+      ]);
+      const st = document.createElement('style');
+      st.textContent = await cssRes.text();
+      document.head.appendChild(st);
+      const sc = document.createElement('script');
+      sc.textContent = await jsRes.text();
+      document.head.appendChild(sc);
+    }
+
+    function makeOfflineFallbackTile(z, x, y) {
+      const cv = document.createElement('canvas');
+      cv.width = 256; cv.height = 256;
+      const c = cv.getContext('2d');
+      c.fillStyle = '#1e293b'; c.fillRect(0, 0, 256, 256);
+      c.strokeStyle = '#334155'; c.strokeRect(0, 0, 256, 256);
+      c.fillStyle = '#64748b'; c.font = '11px monospace';
+      c.fillText(`OFFLINE z${z}/${x}/${y}`, 14, 24);
+      return cv.toDataURL();
+    }
+
+    function createCachedTileLayer(urlTemplate, options = {}) {
+      const maxNative = options.maxNativeZoom || 18;
+      const LayerClass = L.TileLayer.extend({
+        createTile: function (coords, done) {
+          const img = document.createElement('img');
+          img.alt = '';
+          let z = coords.z, x = coords.x, y = coords.y, overZoom = 0;
+          if (z > maxNative) {
+            overZoom = z - maxNative;
+            const factor = Math.pow(2, overZoom);
+            x = Math.floor(x / factor);
+            y = Math.floor(y / factor);
+            z = maxNative;
+          }
+          const url = urlTemplate.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+          (async () => {
+            try {
+              const res = await fetchAndCache(TILE_CACHE, url);
+              if (!res.ok) throw new Error('HTTP');
+              const blob = await res.blob();
+              if (overZoom > 0) {
+                const bmp = await createImageBitmap(blob);
+                const factor = Math.pow(2, overZoom);
+                const sw = bmp.width / factor, sh = bmp.height / factor;
+                const cv = document.createElement('canvas');
+                cv.width = 256; cv.height = 256;
+                cv.getContext('2d').drawImage(bmp, (coords.x % factor) * sw, (coords.y % factor) * sh, sw, sh, 0, 0, 256, 256);
+                img.src = cv.toDataURL();
+              } else {
+                img.src = URL.createObjectURL(blob);
+              }
+              done(null, img);
+            } catch (e) {
+              if (!options.transparentOnFail) img.src = makeOfflineFallbackTile(coords.z, coords.x, coords.y);
+              done(null, img);
+            }
+          })();
+          return img;
+        }
+      });
+      return new LayerClass(urlTemplate, options);
+    }
+
+    const GSI_ATTRIBUTION = '地理院タイル（国土地理院）';
+    const GEOL_ATTRIBUTION = '20万分の1日本シームレス地質図V2（産総研 地質調査総合センター）';
+
+    const BASE_LAYERS = {
+      gsi_pale:  { url: 'https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', maxNative: 18, attr: GSI_ATTRIBUTION },
+      gsi_std:   { url: 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', maxNative: 18, attr: GSI_ATTRIBUTION },
+      gsi_photo: { url: 'https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', maxNative: 18, attr: GSI_ATTRIBUTION }
+    };
+    const GEOL_TILE_URL = 'https://gbank.gsj.jp/seamless/v2/api/1.2.1/tiles/{z}/{y}/{x}.png';
+
+    function syncBaseLayerChipsUI() {
+      document.querySelectorAll('#base-layer-chips .chip').forEach(x => {
+        x.classList.toggle('active', x.getAttribute('data-base') === app.baseLayer);
+      });
+    }
+
+    function updateAttributionBar() {
+      const el = document.getElementById('map-attr-bar');
+      if (!el) return;
+      const bDef = BASE_LAYERS[app.baseLayer] || BASE_LAYERS.gsi_pale;
+      const parts = [bDef.attr];
+      if (app.geolVisible) parts.push(GEOL_ATTRIBUTION);
+      el.textContent = `出典: ${parts.join(' / ')}`;
+    }
+
+    function applyMapLayers() {
+      if (!app.map) return;
+      syncBaseLayerChipsUI();
+      if (app.baseTileLayer) app.baseTileLayer.remove();
+      const bDef = BASE_LAYERS[app.baseLayer] || BASE_LAYERS.gsi_pale;
+      app.baseTileLayer = createCachedTileLayer(bDef.url, {
+        maxNativeZoom: bDef.maxNative,
+        maxZoom: 21,
+        attribution: bDef.attr
+      }).addTo(app.map);
+
+      if (app.geolTileLayer) app.geolTileLayer.remove();
+      if (app.geolVisible) {
+        app.geolTileLayer = createCachedTileLayer(GEOL_TILE_URL, {
+          maxNativeZoom: 13,
+          maxZoom: 21,
+          opacity: app.geolOpacity,
+          transparentOnFail: true,
+          attribution: GEOL_ATTRIBUTION
+        }).addTo(app.map);
+      }
+      updateAttributionBar();
+    }
+
+    async function initMap() {
+      await ensureLeaflet();
+      app.map = L.map('map', { zoomControl: false, maxZoom: 21 }).setView([34.185, 131.471], 13);
+      applyMapLayers();
+      app.markersLayer = L.layerGroup().addTo(app.map);
+
+      app.map.on('click', (e) => {
+        if (!app.tapPlaceMode) return;
+        app.tapPlaceMode = false;
+        document.getElementById('tap-banner').classList.add('hidden');
+        createSpotAt(e.latlng.lat, e.latlng.lng, null, true);
+      });
+
+      app.map.on('contextmenu', (e) => {
+        createSpotAt(e.latlng.lat, e.latlng.lng, null, true);
+      });
+
+      renderMarkers();
+      if (app.spots.length > 0) {
+        const last = app.spots[app.spots.length - 1];
+        app.map.setView([last.lat, last.lon], 15);
+      }
+    }
+
+    function buildPinIcon(sp) {
+      const color = sp.color || '#0284c7';
+      const hasStruct = Array.isArray(sp.structures) && sp.structures.length > 0;
+      if (!hasStruct) {
+        return L.divIcon({
+          className: 'sd-pin-icon',
+          iconSize: [34, 40],
+          iconAnchor: [17, 38],
+          html: `<svg width="34" height="40" viewBox="0 0 34 40">
+            <path d="M17 1C8.7 1 2 7.7 2 16c0 11 15 23 15 23s15-12 15-23C32 7.7 25.3 1 17 1z" fill="${color}" stroke="#ffffff" stroke-width="2.5"/>
+            <circle cx="17" cy="16" r="5.5" fill="#ffffff"/>
+            <text x="17" y="50" text-anchor="middle" font-size="11" font-weight="800" fill="#0f172a" stroke="#fff" stroke-width="3.5" paint-order="stroke">${escapeHtml(sp.code)}</text>
+          </svg>`
+        });
+      }
+
+      const st = sp.structures[sp.structures.length - 1];
+      const rad = a => a * Math.PI / 180;
+      const strike = Number(st.strike) || 0;
+      const dip = Number(st.dip) || 0;
+      const dd = (strike + 90) % 360;
+      const sx = Math.sin(rad(strike)) * 22, sy = -Math.cos(rad(strike)) * 22;
+      const dx = Math.sin(rad(dd)) * 11, dy = -Math.cos(rad(dd)) * 11;
+      const C = 38;
+
+      return L.divIcon({
+        className: 'sd-pin-icon',
+        iconSize: [76, 76],
+        iconAnchor: [C, C],
+        html: `<svg width="76" height="76" viewBox="0 0 76 76">
+          <line x1="${C - sx}" y1="${C - sy}" x2="${C + sx}" y2="${C + sy}" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/>
+          <line x1="${C}" y1="${C}" x2="${C + dx}" y2="${C + dy}" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/>
+          <line x1="${C - sx}" y1="${C - sy}" x2="${C + sx}" y2="${C + sy}" stroke="${color}" stroke-width="3.2" stroke-linecap="round"/>
+          <line x1="${C}" y1="${C}" x2="${C + dx}" y2="${C + dy}" stroke="${color}" stroke-width="3.2" stroke-linecap="round"/>
+          <circle cx="${C}" cy="${C}" r="4" fill="${color}" stroke="#ffffff" stroke-width="1.5"/>
+          <text x="${C + dx * 2.15}" y="${C + dy * 2.15}" text-anchor="middle" dominant-baseline="central" font-family="monospace" font-size="11" font-weight="800" fill="#0f172a" stroke="#fff" stroke-width="3.5" paint-order="stroke">${dip}°</text>
+          <text x="${C}" y="${C + 29}" text-anchor="middle" font-size="11" font-weight="800" fill="#0f172a" stroke="#fff" stroke-width="3.5" paint-order="stroke">${escapeHtml(sp.code)}</text>
+        </svg>`
+      });
+    }
+
+    function renderMarkers() {
+      if (!app.markersLayer) return;
+      app.markersLayer.clearLayers();
+      app.spots.forEach(sp => {
+        const mk = L.marker([sp.lat, sp.lon], {
+          icon: buildPinIcon(sp),
+          draggable: app.dragPinsMode
+        });
+        mk.on('click', () => openSpotSheet(sp.id, 'memo'));
+        mk.on('dragend', () => {
+          const ll = mk.getLatLng();
+          sp.lat = ll.lat; sp.lon = ll.lng;
+          saveAll();
+          showToast(`${sp.code} の位置を更新しました`);
+        });
+        mk.addTo(app.markersLayer);
+      });
+    }
+
+    /* ===== Tabs inside Spot Sheet ===== */
+    function switchSheetTab(tabName) {
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-tab') === tabName);
+      });
+      document.querySelectorAll('.tab-pane').forEach(p => {
+        p.classList.toggle('hidden', p.id !== `pane-${tabName}`);
+      });
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchSheetTab(btn.getAttribute('data-tab')));
+    });
+
+    /* ===== Spot Creation & Sheet ===== */
+    function createSpotAt(lat, lon, acc = null, openAfter = true) {
+      const num = app.spots.length + 1;
+      const sp = {
+        id: 'sp_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+        code: `Loc.${String(num).padStart(2, '0')}`,
+        datetime: nowStr(),
+        sample: '',
+        lith: '',
+        color: '#0284c7',
+        lat: Number(lat.toFixed(6)),
+        lon: Number(lon.toFixed(6)),
+        acc: acc ? Math.round(acc) : null,
+        memo: '',
+        structures: [],
+        media: []
+      };
+      app.spots.push(sp);
+      app.activeSpotId = sp.id;
+      saveAll();
+      renderMarkers();
+      if (openAfter) openSpotSheet(sp.id, 'memo');
+      return sp;
+    }
+
+    function openSpotSheet(spotId, defaultTab = 'memo') {
+      app.activeSpotId = spotId;
+      saveAll();
+      const sp = getActiveSpot();
+      if (!sp) return;
+
+      document.getElementById('sheet-title').textContent = sp.code;
+      document.getElementById('sheet-dot').style.background = sp.color || '#0284c7';
+      document.getElementById('sheet-coords').textContent = `${sp.lat.toFixed(5)}, ${sp.lon.toFixed(5)}`;
+      document.getElementById('sp-code').value = sp.code;
+      document.getElementById('sp-sample').value = sp.sample || '';
+      document.getElementById('sp-time').value = sp.datetime || '';
+      document.getElementById('sp-lith').value = sp.lith || '';
+      document.getElementById('sp-color').value = sp.color || '#0284c7';
+      document.getElementById('sp-memo').value = sp.memo || '';
+
+      switchSheetTab(defaultTab);
+      renderSpotLithChips();
+      renderSpotStructures();
+      renderSpotMedia();
+      document.getElementById('spot-sheet').classList.remove('hidden');
+    }
+
+    function renderSpotLithChips() {
+      const sp = getActiveSpot();
+      const wrap = document.getElementById('sp-lith-chips');
+      wrap.innerHTML = '';
+      app.lithPresets.forEach(lp => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip' + (sp && sp.lith === lp.name ? ' active' : '');
+        b.innerHTML = `<span style="width:9px;height:9px;border-radius:50%;background:${lp.color};"></span>${escapeHtml(lp.name)}`;
+        b.addEventListener('click', () => {
+          sp.lith = lp.name; sp.color = lp.color;
+          document.getElementById('sp-lith').value = lp.name;
+          document.getElementById('sp-color').value = lp.color;
+          document.getElementById('sheet-dot').style.background = lp.color;
+          saveAll(); renderMarkers(); renderSpotLithChips();
+        });
+        wrap.appendChild(b);
+      });
+    }
+
+    function renderSpotStructures() {
+      const sp = getActiveSpot();
+      const list = document.getElementById('sp-struct-list');
+      const items = sp.structures || [];
+      document.getElementById('badge-struct').textContent = items.length;
+      list.innerHTML = '';
+
+      if (!items.length) {
+        list.innerHTML = '<div style="text-align:center;color:var(--text-muted);font-size:12px;padding:12px;">まだ姿勢データが記録されていません</div>';
+        return;
+      }
+
+      items.forEach((st, idx) => {
+        const s3 = String(Math.round(((st.strike % 360) + 360) % 360)).padStart(3, '0');
+        const dd = (Math.round(st.strike) + 90) % 360;
+        const card = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(dd / 45) % 8];
+        const row = document.createElement('div');
+        row.className = 'st-card';
+        row.innerHTML = `
+          <div>
+            <div class="mono" style="font-size:15px;font-weight:800;color:var(--primary);">[${escapeHtml(st.type)}] ${s3}° / ${st.dip}°${card}</div>
+            ${st.note ? `<div style="font-size:12px;color:var(--text-sub);margin-top:2px;">${escapeHtml(st.note)}</div>` : ''}
+          </div>
+          <button type="button" class="btn btn-red" style="min-height:34px;padding:4px 10px;font-size:12px;">削除</button>
+        `;
+        row.querySelector('button').addEventListener('click', () => {
+          sp.structures.splice(idx, 1);
+          saveAll(); renderMarkers(); renderSpotStructures();
+        });
+        list.appendChild(row);
+      });
+    }
+
+    async function renderSpotMedia() {
+      const sp = getActiveSpot();
+      const grid = document.getElementById('sp-media-grid');
+      const items = sp.media || [];
+      document.getElementById('badge-media').textContent = items.length;
+      grid.innerHTML = '';
+
+      for (let i = 0; i < items.length; i++) {
+        const m = items[i];
+        const card = document.createElement('div');
+        card.className = 'media-card';
+        const img = document.createElement('img');
+        card.appendChild(img);
+
+        const tag = document.createElement('span');
+        tag.className = 'media-badge';
+        tag.textContent = m.kind === 'blank' ? '✏️ スケッチ' : '📷 写真';
+        card.appendChild(tag);
+
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'media-del';
+        rm.textContent = '✕';
+        rm.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          if (!confirm('削除しますか？')) return;
+          sp.media.splice(i, 1);
+          await dbDelete(m.id).catch(() => {});
+          thumbUrls.delete(m.id);
+          saveAll(); renderSpotMedia();
+        });
+        card.appendChild(rm);
+
+        card.addEventListener('click', () => openSketchEditor(m.id));
+        grid.appendChild(card);
+
+        getMediaPreview(m.id).then(url => { if (url) img.src = url; });
+      }
+    }
+
+    async function getMediaPreview(id) {
+      if (thumbUrls.has(id)) return thumbUrls.get(id);
+      const rec = await dbGet(id).catch(() => null);
+      if (!rec) return null;
+      const url = rec.compositeDataUrl || rec.baseDataUrl;
+      if (url) thumbUrls.set(id, url);
+      return url;
+    }
+
+    document.getElementById('btn-close-sheet').addEventListener('click', () => {
+      document.getElementById('spot-sheet').classList.add('hidden');
+    });
+
+    document.getElementById('sp-code').addEventListener('input', (e) => {
+      const sp = getActiveSpot(); if (!sp) return;
+      sp.code = e.target.value;
+      document.getElementById('sheet-title').textContent = sp.code;
+      saveAll(); renderMarkers();
+    });
+    document.getElementById('sp-sample').addEventListener('input', (e) => {
+      const sp = getActiveSpot(); if (!sp) return;
+      sp.sample = e.target.value; saveAll();
+    });
+    document.getElementById('sp-time').addEventListener('input', (e) => {
+      const sp = getActiveSpot(); if (!sp) return;
+      sp.datetime = e.target.value; saveAll();
+    });
+    document.getElementById('sp-lith').addEventListener('input', (e) => {
+      const sp = getActiveSpot(); if (!sp) return;
+      sp.lith = e.target.value; saveAll();
+    });
+    document.getElementById('sp-color').addEventListener('input', (e) => {
+      const sp = getActiveSpot(); if (!sp) return;
+      sp.color = e.target.value;
+      document.getElementById('sheet-dot').style.background = sp.color;
+      saveAll(); renderMarkers();
+    });
+    document.getElementById('sp-memo').addEventListener('input', (e) => {
+      const sp = getActiveSpot(); if (!sp) return;
+      sp.memo = e.target.value; saveAll();
+    });
+
+    document.querySelectorAll('.tpl-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const ta = document.getElementById('sp-memo');
+        const tpl = btn.getAttribute('data-tpl');
+        ta.value += (ta.value && !ta.value.endsWith('\n') ? '\n' : '') + tpl + ' ';
+        const sp = getActiveSpot(); if (sp) { sp.memo = ta.value; saveAll(); }
+        ta.focus();
+      });
+    });
+
+    document.getElementById('btn-del-spot').addEventListener('click', async () => {
+      const sp = getActiveSpot(); if (!sp) return;
+      if (!confirm(`${sp.code} を削除しますか？`)) return;
+      for (const m of (sp.media || [])) {
+        await dbDelete(m.id).catch(() => {});
+        thumbUrls.delete(m.id);
+      }
+      app.spots = app.spots.filter(x => x.id !== sp.id);
+      app.activeSpotId = app.spots[0]?.id || null;
+      saveAll(); renderMarkers();
+      document.getElementById('spot-sheet').classList.add('hidden');
+      showToast('削除しました');
+    });
+
+    document.getElementById('btn-add-st-manual').addEventListener('click', () => {
+      const sp = getActiveSpot(); if (!sp) return;
+      const type = document.getElementById('in-st-type').value;
+      const strike = parseFloat(document.getElementById('in-st-strike').value);
+      const dip = parseFloat(document.getElementById('in-st-dip').value);
+      const note = document.getElementById('in-st-note').value.trim();
+      if (!Number.isFinite(strike) || !Number.isFinite(dip) || dip < 0 || dip > 90) {
+        showToast('走向(0-360)と傾斜(0-90)を入力してください');
+        return;
+      }
+      sp.structures.push({
+        type,
+        strike: ((Math.round(strike) % 360) + 360) % 360,
+        dip: Math.round(dip),
+        note
+      });
+      document.getElementById('in-st-strike').value = '';
+      document.getElementById('in-st-dip').value = '';
+      document.getElementById('in-st-note').value = '';
+      saveAll(); renderMarkers(); renderSpotStructures();
+      showToast('姿勢データを追加しました');
+    });
+
+    /* Custom Lithology */
+    document.getElementById('btn-open-add-lith').addEventListener('click', () => {
+      document.getElementById('lith-modal').classList.remove('hidden');
+    });
+    document.getElementById('btn-close-lith-modal').addEventListener('click', () => {
+      document.getElementById('lith-modal').classList.add('hidden');
+    });
+    document.getElementById('btn-save-new-lith').addEventListener('click', () => {
+      const name = document.getElementById('new-lith-name').value.trim();
+      const color = document.getElementById('new-lith-color').value;
+      if (!name) return;
+      app.lithPresets.push({ name, color });
+      const sp = getActiveSpot();
+      if (sp) {
+        sp.lith = name; sp.color = color;
+        document.getElementById('sp-lith').value = name;
+        document.getElementById('sp-color').value = color;
+        document.getElementById('sheet-dot').style.background = color;
+      }
+      document.getElementById('new-lith-name').value = '';
+      document.getElementById('lith-modal').classList.add('hidden');
+      saveAll(); renderMarkers(); renderSpotLithChips();
+      showToast(`岩相「${name}」を追加しました`);
+    });
+
+    /* ===== Bottom Dock & Map Controls ===== */
+    document.getElementById('btn-add-gps').addEventListener('click', () => {
+      if (!navigator.geolocation) { showToast('GPSを利用できません'); return; }
+      showToast('現在地GPSを取得中...');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const { latitude, longitude, accuracy } = pos.coords;
+          if (app.map) app.map.setView([latitude, longitude], 17);
+          const sp = createSpotAt(latitude, longitude, accuracy, true);
+          switchSheetTab('struct');
+          showToast(`${sp.code} を配置 (±${Math.round(accuracy)}m)`);
+          openClinometer();
+        },
+        () => showToast('現在地を取得できませんでした'),
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 }
+      );
+    });
+
+    document.getElementById('btn-add-tap').addEventListener('click', () => {
+      app.tapPlaceMode = true;
+      document.getElementById('tap-banner').classList.remove('hidden');
+    });
+    document.getElementById('btn-cancel-tap').addEventListener('click', () => {
+      app.tapPlaceMode = false;
+      document.getElementById('tap-banner').classList.add('hidden');
+    });
+
+    document.getElementById('btn-locate-me').addEventListener('click', () => {
+      if (!navigator.geolocation) return;
+      showToast('現在地へ移動中...');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const { latitude, longitude } = pos.coords;
+          if (app.map) {
+            app.map.setView([latitude, longitude], 17);
+            if (app.meMarker) app.meMarker.remove();
+            app.meMarker = L.circleMarker([latitude, longitude], {
+              radius: 8, fillColor: '#38bdf8', color: '#fff', weight: 2.5, fillOpacity: 0.95
+            }).addTo(app.map);
+          }
+        },
+        () => showToast('現在地を取得できませんでした'),
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    });
+
+    document.getElementById('btn-drag-pins').addEventListener('click', (e) => {
+      app.dragPinsMode = !app.dragPinsMode;
+      e.currentTarget.classList.toggle('active', app.dragPinsMode);
+      renderMarkers();
+      showToast(app.dragPinsMode ? 'ピン移動: ON' : 'ピン移動: OFF');
+    });
+
+    /* ===== Spot List Modal (Multi-Select & Delete) ===== */
+    let selectedSpotIds = new Set();
+
+    function updateSelectedCountUI() {
+      const cntEl = document.getElementById('list-sel-cnt');
+      const delSelBtn = document.getElementById('btn-list-del-selected');
+      const delAllBtn = document.getElementById('btn-list-del-all');
+      if (cntEl) cntEl.textContent = selectedSpotIds.size;
+      if (delSelBtn) delSelBtn.disabled = selectedSpotIds.size === 0;
+      if (delAllBtn) delAllBtn.disabled = app.spots.length === 0;
+    }
+
+    function renderSpotListModal() {
+      const box = document.getElementById('spot-list-container');
+      document.getElementById('list-modal-cnt').textContent = app.spots.length;
+      const validIds = new Set(app.spots.map(s => s.id));
+      selectedSpotIds = new Set([...selectedSpotIds].filter(id => validIds.has(id)));
+      updateSelectedCountUI();
+      box.innerHTML = '';
+
+      if (!app.spots.length) {
+        box.innerHTML = '<div style="text-align:center;color:var(--text-muted);padding:24px;font-size:13px;">まだスポットがありません</div>';
+        return;
+      }
+
+      [...app.spots].reverse().forEach(sp => {
+        const checked = selectedSpotIds.has(sp.id);
+        const item = document.createElement('div');
+        item.className = 'card-box';
+        item.style.display = 'flex';
+        item.style.alignItems = 'flex-start';
+        item.style.gap = '10px';
+        item.innerHTML = `
+          <input type="checkbox" class="spot-chk" data-id="${escapeHtml(sp.id)}" ${checked ? 'checked' : ''} style="width:20px;height:20px;margin-top:2px;flex-shrink:0;cursor:pointer;">
+          <div class="spot-open-area" style="flex:1;min-width:0;cursor:pointer;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <strong class="mono" style="font-size:15px;color:${sp.color || '#0284c7'};">${escapeHtml(sp.code)} — ${escapeHtml(sp.lith || '岩相未設定')}</strong>
+              <span style="font-size:12px;font-weight:700;color:var(--text-muted);flex-shrink:0;">🧭${(sp.structures||[]).length} 📷${(sp.media||[]).length}</span>
+            </div>
+            <div style="font-size:12px;color:var(--text-sub);margin-top:4px;">${escapeHtml((sp.memo || '').slice(0, 60))}</div>
+          </div>
+        `;
+
+        const chk = item.querySelector('.spot-chk');
+        chk.addEventListener('change', (e) => {
+          e.stopPropagation();
+          if (chk.checked) selectedSpotIds.add(sp.id);
+          else selectedSpotIds.delete(sp.id);
+          updateSelectedCountUI();
+        });
+
+        item.querySelector('.spot-open-area').addEventListener('click', () => {
+          document.getElementById('list-modal').classList.add('hidden');
+          if (app.map) app.map.setView([sp.lat, sp.lon], 17);
+          openSpotSheet(sp.id, 'memo');
+        });
+
+        box.appendChild(item);
+      });
+    }
+
+    async function removeSpotsByIds(idsToDelete) {
+      const targets = app.spots.filter(s => idsToDelete.has(s.id));
+      if (!targets.length) return;
+      for (const sp of targets) {
+        for (const m of (sp.media || [])) {
+          await dbDelete(m.id).catch(() => {});
+          thumbUrls.delete(m.id);
+        }
+      }
+      app.spots = app.spots.filter(s => !idsToDelete.has(s.id));
+      selectedSpotIds.clear();
+      if (!app.spots.some(s => s.id === app.activeSpotId)) {
+        app.activeSpotId = app.spots[0]?.id || null;
+      }
+      saveAll();
+      renderMarkers();
+      renderSpotListModal();
+      showToast(`${targets.length} 地点を削除しました`);
+    }
+
+    document.getElementById('btn-spot-list').addEventListener('click', () => {
+      renderSpotListModal();
+      document.getElementById('list-modal').classList.remove('hidden');
+    });
+    document.getElementById('btn-close-list').addEventListener('click', () => {
+      document.getElementById('list-modal').classList.add('hidden');
+    });
+    document.getElementById('btn-list-select-all').addEventListener('click', () => {
+      selectedSpotIds = new Set(app.spots.map(s => s.id));
+      renderSpotListModal();
+    });
+    document.getElementById('btn-list-clear-sel').addEventListener('click', () => {
+      selectedSpotIds.clear();
+      renderSpotListModal();
+    });
+    document.getElementById('btn-list-del-selected').addEventListener('click', async () => {
+      if (!selectedSpotIds.size) return;
+      if (!confirm(`選択した ${selectedSpotIds.size} 地点を削除しますか？`)) return;
+      await removeSpotsByIds(new Set(selectedSpotIds));
+    });
+    document.getElementById('btn-list-del-all').addEventListener('click', async () => {
+      if (!app.spots.length) return;
+      const total = app.spots.length;
+      if (!confirm(`【1回目の確認】\n全 ${total} 地点のデータをすべて削除しますか？`)) return;
+      if (!confirm(`【最終確認（2回目）】\n本当に全 ${total} 地点（メモ・走向傾斜・写真・スケッチすべて）を完全に削除しますか？\nこの操作は取り消せません。`)) return;
+      await removeSpotsByIds(new Set(app.spots.map(s => s.id)));
+    });
+
+    /* ===== Layer & Offline Modal ===== */
+    document.getElementById('btn-layers').addEventListener('click', () => {
+      document.getElementById('layer-modal').classList.remove('hidden');
+      updateCacheCount();
+    });
+    document.getElementById('btn-close-layers').addEventListener('click', () => {
+      document.getElementById('layer-modal').classList.add('hidden');
+    });
+
+    document.querySelectorAll('#base-layer-chips .chip').forEach(ch => {
+      ch.addEventListener('click', () => {
+        document.querySelectorAll('#base-layer-chips .chip').forEach(x => x.classList.remove('active'));
+        ch.classList.add('active');
+        app.baseLayer = ch.getAttribute('data-base');
+        saveAll(); applyMapLayers();
+      });
+    });
+
+    document.getElementById('chk-geol').addEventListener('change', (e) => {
+      app.geolVisible = e.target.checked;
+      saveAll(); applyMapLayers();
+    });
+
+    document.getElementById('rng-geol-opacity').addEventListener('input', (e) => {
+      app.geolOpacity = parseInt(e.target.value, 10) / 100;
+      document.getElementById('lbl-geol-opacity').textContent = `${e.target.value}%`;
+      saveAll();
+      if (app.geolTileLayer) app.geolTileLayer.setOpacity(app.geolOpacity);
+    });
+
+    async function updateCacheCount() {
+      if (!('caches' in window)) return;
+      const cache = await caches.open(TILE_CACHE);
+      const keys = await cache.keys();
+      document.getElementById('cache-stat').textContent = `保存済: ${keys.length}枚`;
+    }
+
+    function latLonToTile(lat, lon, z) {
+      const n = Math.pow(2, z);
+      const x = Math.floor((lon + 180) / 360 * n);
+      const r = lat * Math.PI / 180;
+      const y = Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n);
+      return { x, y };
+    }
+
+    document.getElementById('btn-prefetch-tiles').addEventListener('click', async () => {
+      if (!app.map) return;
+      const b = app.map.getBounds();
+      const z0 = Math.max(10, Math.min(16, app.map.getZoom()));
+      const urls = [];
+      const bDef = BASE_LAYERS[app.baseLayer] || BASE_LAYERS.gsi_pale;
+      for (let z = z0; z <= Math.min(17, z0 + 2); z++) {
+        const nw = latLonToTile(b.getNorth(), b.getWest(), z);
+        const se = latLonToTile(b.getSouth(), b.getEast(), z);
+        for (let x = nw.x; x <= se.x; x++) {
+          for (let y = nw.y; y <= se.y; y++) {
+            if (z <= bDef.maxNative) urls.push(bDef.url.replace('{z}', z).replace('{x}', x).replace('{y}', y));
+            if (app.geolVisible && z <= 13) urls.push(GEOL_TILE_URL.replace('{z}', z).replace('{x}', x).replace('{y}', y));
+          }
+        }
+      }
+      const limited = urls.slice(0, 350);
+      const prog = document.getElementById('prefetch-progress');
+      let done = 0;
+      for (const u of limited) {
+        await fetchAndCache(TILE_CACHE, u).catch(() => {});
+        done++;
+        if (done % 10 === 0 || done === limited.length) prog.textContent = `保存中... ${done} / ${limited.length}`;
+      }
+      prog.textContent = `完了: ${limited.length} タイル保存済`;
+      updateCacheCount();
+    });
+
+    document.getElementById('btn-clear-tiles').addEventListener('click', async () => {
+      if ('caches' in window) await caches.delete(TILE_CACHE);
+      document.getElementById('prefetch-progress').textContent = '削除しました';
+      updateCacheCount();
+    });
+
+    /* =========================================================================
+       Embedded GeoStereo Clinometer & Schmidt Net
+       ========================================================================= */
+    const clino = { sim: false, strike: 45, dip: 35, dipDir: 135, beta: 20, gamma: 15, alpha: 0.25, listening: false, absSeen: false, iosOffset: null };
+
+    function openClinometer() {
+      const sp = getActiveSpot(); if (!sp) return;
+      document.getElementById('clino-spot-name').textContent = `${sp.code}`;
+      document.getElementById('clino-note').value = '';
+      document.getElementById('clino-overlay').classList.remove('hidden');
+      startClinoSensors(false);
+      updateClinoUI();
+    }
+
+    document.getElementById('btn-launch-clino').addEventListener('click', openClinometer);
+    document.getElementById('btn-close-clino').addEventListener('click', () => {
+      document.getElementById('clino-overlay').classList.add('hidden');
+    });
+
+    document.getElementById('clino-declination').addEventListener('change', (e) => {
+      const v = parseFloat(e.target.value);
+      if (Number.isFinite(v)) { app.declination = v; saveAll(); updateClinoUI(); }
+    });
+
+    const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+    function wrap180(d) { return ((d + 540) % 360) - 180; }
+
+    function orientationAxes(alphaDeg, betaDeg, gammaDeg) {
+      const a = alphaDeg * D2R, b = betaDeg * D2R, g = gammaDeg * D2R;
+      const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cg = Math.cos(g), sg = Math.sin(g);
+      return {
+        z: { E: ca * sg + sa * sb * cg, N: sa * sg - ca * sb * cg, U: cb * cg },
+        y: { E: -sa * cb, N: ca * cb, U: sb }
+      };
+    }
+
+    function computePlane(alphaDeg, betaDeg, gammaDeg) {
+      const z = orientationAxes(alphaDeg, betaDeg, gammaDeg).z;
+      const s = z.U >= 0 ? 1 : -1;
+      const E = s * z.E, N = s * z.N, U = s * z.U;
+      const h = Math.hypot(E, N);
+      const dip = Math.atan2(h, Math.max(0, U)) * R2D;
+      const dipDirMag = h > 0.002 ? (Math.atan2(E, N) * R2D + 360) % 360 : null;
+      return { dip, dipDirMag };
+    }
+
+    function handleDeviceOrientation(e) {
+      if (clino.sim || e.beta === null || e.gamma === null) return;
+      let alphaAbs = null;
+      if (e.type === 'deviceorientationabsolute' && e.alpha !== null) {
+        clino.absSeen = true; alphaAbs = e.alpha;
+      } else if (typeof e.webkitCompassHeading === 'number' && Number.isFinite(e.webkitCompassHeading)) {
+        const ax = orientationAxes(e.alpha || 0, e.beta, e.gamma);
+        const tilt = Math.acos(Math.min(1, Math.abs(ax.z.U))) * R2D;
+        const azRel = tilt < 45 ? (Math.atan2(ax.y.E, ax.y.N) * R2D + 360) % 360 : (Math.atan2(-ax.z.E, -ax.z.N) * R2D + 360) % 360;
+        const off = ((azRel - e.webkitCompassHeading) % 360 + 360) % 360;
+        if (clino.iosOffset === null) clino.iosOffset = off;
+        else clino.iosOffset = (clino.iosOffset + wrap180(off - clino.iosOffset) * 0.15 + 360) % 360;
+        alphaAbs = ((e.alpha || 0) + clino.iosOffset) % 360;
+      } else if (!clino.absSeen && e.alpha !== null) {
+        alphaAbs = e.alpha;
+      } else return;
+
+      document.getElementById('clino-sensor-status').textContent = 'センサー計測中';
+      const p = computePlane(alphaAbs, e.beta, e.gamma);
+      clino.beta = e.beta; clino.gamma = e.gamma;
+      clino.dip = clino.dip + (p.dip - clino.dip) * clino.alpha;
+      if (p.dipDirMag !== null) {
+        const trueDD = ((p.dipDirMag + app.declination) % 360 + 360) % 360;
+        clino.dipDir = (clino.dipDir + wrap180(trueDD - clino.dipDir) * clino.alpha + 360) % 360;
+        clino.strike = (clino.dipDir - 90 + 360) % 360;
+      }
+      updateClinoUI();
+    }
+
+    async function startClinoSensors(fromTap) {
+      if (clino.listening) return;
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        try {
+          const res = await DeviceOrientationEvent.requestPermission();
+          if (res !== 'granted') { if (fromTap) showToast('センサー許可が必要です'); return; }
+        } catch (err) { return; }
+      }
+      clino.listening = true;
+      window.addEventListener('deviceorientationabsolute', handleDeviceOrientation, true);
+      window.addEventListener('deviceorientation', handleDeviceOrientation, true);
+    }
+
+    document.getElementById('btn-clino-start').addEventListener('click', () => startClinoSensors(true));
+    document.getElementById('btn-clino-sim').addEventListener('click', () => {
+      clino.sim = !clino.sim;
+      document.getElementById('clino-sim-panel').classList.toggle('hidden', !clino.sim);
+      document.getElementById('clino-sensor-status').textContent = clino.sim ? 'テストスライダー' : 'センサー計測中';
+      if (clino.sim) syncSim();
+    });
+
+    function syncSim() {
+      const s = parseFloat(document.getElementById('sim-s-rng').value);
+      const d = parseFloat(document.getElementById('sim-d-rng').value);
+      document.getElementById('sim-s-lbl').textContent = `${String(s).padStart(3, '0')}°`;
+      document.getElementById('sim-d-lbl').textContent = `${d}°`;
+      clino.strike = s; clino.dip = d; clino.dipDir = (s + 90) % 360;
+      clino.beta = d * 0.6; clino.gamma = d * 0.4;
+      updateClinoUI();
+    }
+    document.getElementById('sim-s-rng').addEventListener('input', syncSim);
+    document.getElementById('sim-d-rng').addEventListener('input', syncSim);
+
+    function getQuadrant(strike) {
+      const v = Math.round(((strike % 360) + 360) % 360) % 360;
+      if (v <= 90) return `N${v}°E`;
+      if (v <= 180) return `S${180 - v}°E`;
+      if (v <= 270) return `S${v - 180}°W`;
+      return `N${360 - v}°W`;
+    }
+
+    function updateClinoUI() {
+      const s = Math.round(((clino.strike % 360) + 360) % 360);
+      const d = Math.round(clino.dip);
+      const dd = Math.round(((clino.dipDir % 360) + 360) % 360);
+      const pt = (dd + 180) % 360;
+      const card = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(dd / 45) % 8];
+
+      document.getElementById('clino-strike').textContent = `${String(s).padStart(3, '0')}°`;
+      document.getElementById('clino-quad').textContent = getQuadrant(s);
+      document.getElementById('clino-dip').textContent = `${String(d).padStart(2, '0')}°`;
+      document.getElementById('clino-dip-card').textContent = `${d}°${card}`;
+      document.getElementById('clino-dipdir').textContent = `${String(dd).padStart(3, '0')}°`;
+      document.getElementById('clino-pole').textContent = `極 ${String(pt).padStart(3, '0')}°`;
+
+      const sp = getActiveSpot();
+      drawSchmidtNet(document.getElementById('stereo-canvas'), sp ? (sp.structures || []) : [], { strike: s, dip: d, dipDir: dd });
+      drawLevelBubble();
+    }
+
+    function drawLevelBubble() {
+      const cv = document.getElementById('bubble-canvas');
+      const dpr = window.devicePixelRatio || 1;
+      cv.width = 44 * dpr; cv.height = 44 * dpr;
+      const c = cv.getContext('2d');
+      c.scale(dpr, dpr);
+      const cx = 22, cy = 22, r = 19;
+      c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2);
+      c.fillStyle = 'rgba(15,23,42,0.88)'; c.fill();
+      c.strokeStyle = clino.dip <= 2 ? '#10b981' : '#334155'; c.lineWidth = 1.5; c.stroke();
+
+      const bRad = (clino.beta || 0) * D2R, gRad = (clino.gamma || 0) * D2R;
+      let bx = cx + (-Math.cos(bRad) * Math.sin(gRad)) * 14, by = cy - Math.sin(bRad) * 14;
+      const dist = Math.hypot(bx - cx, by - cy);
+      if (dist > 13) { bx = cx + (bx - cx) * (13 / dist); by = cy + (by - cy) * (13 / dist); }
+      c.beginPath(); c.arc(bx, by, 4, 0, Math.PI * 2);
+      c.fillStyle = clino.dip <= 2 ? '#34d399' : '#38bdf8'; c.fill();
+    }
+
+    function drawSchmidtNet(canvas, records, livePlane = null) {
+      const rect = canvas.getBoundingClientRect();
+      const size = Math.max(200, Math.min(rect.width || 260, rect.height || 260));
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = size * dpr; canvas.height = size * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const cx = size / 2, cy = size / 2, R = size / 2 - 16;
+      ctx.clearRect(0, 0, size, size);
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.6; ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(100,116,139,0.35)'; ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R);
+      ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy);
+      ctx.stroke();
+
+      ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ef4444'; ctx.fillText('N', cx, cy - R - 8);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText('E', cx + R + 8, cy); ctx.fillText('S', cx, cy + R + 8); ctx.fillText('W', cx - R - 8, cy);
+
+      const typeColors = { S0: '#38bdf8', S1: '#f59e0b', F: '#f43f5e', J: '#a855f7', V: '#10b981', L: '#ec4899' };
+      const plotOne = (strike, dip, color, isLive) => {
+        const dd = (strike + 90) % 360;
+        const sRad = strike * D2R, dRad = dip * D2R, ddRad = dd * D2R;
+        const uS = { x: Math.sin(sRad), y: Math.cos(sRad), z: 0 };
+        const uD = { x: Math.sin(ddRad) * Math.cos(dRad), y: Math.cos(ddRad) * Math.cos(dRad), z: -Math.sin(dRad) };
+
+        ctx.beginPath();
+        for (let i = 0; i <= 60; i++) {
+          const t = (i / 60) * Math.PI;
+          const vx = Math.cos(t) * uS.x + Math.sin(t) * uD.x;
+          const vy = Math.cos(t) * uS.y + Math.sin(t) * uD.y;
+          const vz = Math.sin(t) * uD.z;
+          const psi = Math.acos(Math.max(-1, Math.min(1, -vz)));
+          const r = R * Math.SQRT2 * Math.sin(psi / 2);
+          const az = Math.atan2(vx, vy);
+          const px = cx + r * Math.sin(az), py = cy - r * Math.cos(az);
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.strokeStyle = isLive ? '#22d3ee' : color;
+        ctx.lineWidth = isLive ? 2.4 : 1.4;
+        ctx.stroke();
+
+        const pTrend = ((dd + 180) % 360) * D2R, pPlunge = (90 - dip) * D2R;
+        const pr = R * Math.SQRT2 * Math.sin((Math.PI / 2 - pPlunge) / 2);
+        const px = cx + pr * Math.sin(pTrend), py = cy - pr * Math.cos(pTrend);
+        ctx.beginPath(); ctx.arc(px, py, isLive ? 5 : 3.8, 0, Math.PI * 2);
+        ctx.fillStyle = isLive ? '#22d3ee' : color; ctx.fill();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
+      };
+
+      records.forEach(r => plotOne(r.strike, r.dip, r.color || typeColors[r.type] || '#38bdf8', false));
+      if (livePlane) plotOne(livePlane.strike, livePlane.dip, '#22d3ee', true);
+    }
+
+    document.getElementById('btn-clino-record').addEventListener('click', () => {
+      const sp = getActiveSpot(); if (!sp) return;
+      const type = document.getElementById('clino-plane-type').value;
+      const note = document.getElementById('clino-note').value.trim();
+      const s = Math.round(((clino.strike % 360) + 360) % 360);
+      const d = Math.round(clino.dip);
+
+      sp.structures.push({ type, strike: s, dip: d, note });
+      saveAll(); renderMarkers(); renderSpotStructures(); updateClinoUI();
+      if (navigator.vibrate) try { navigator.vibrate(50); } catch (e) {}
+      showToast(`${sp.code} に [${type}] ${String(s).padStart(3, '0')}°/${d}° を記録`);
+    });
+
+    document.getElementById('btn-global-stereo').addEventListener('click', () => {
+      const all = [];
+      app.spots.forEach(sp => (sp.structures || []).forEach(st => all.push({ ...st, color: sp.color })));
+      document.getElementById('global-stereo-modal').classList.remove('hidden');
+      document.getElementById('global-stereo-summary').textContent = `全 ${app.spots.length} スポット / 合計 ${all.length} 面`;
+      requestAnimationFrame(() => drawSchmidtNet(document.getElementById('global-stereo-canvas'), all, null));
+    });
+    document.getElementById('btn-close-global-stereo').addEventListener('click', () => {
+      document.getElementById('global-stereo-modal').classList.add('hidden');
+    });
+
+    /* =========================================================================
+       Photo & Sketch Drawing Engine
+       ========================================================================= */
+    const inputSpPhoto = document.getElementById('input-sp-photo');
+    document.getElementById('btn-sp-photo').addEventListener('click', () => inputSpPhoto.click());
+
+    inputSpPhoto.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      const sp = getActiveSpot();
+      if (!files.length || !sp) return;
+      let firstId = null;
+      for (const f of files) {
+        const url = await resizeImage(f, 1600, 0.85);
+        const id = 'med_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+        await dbPut({ id, baseDataUrl: url, compositeDataUrl: url });
+        sp.media.push({ id, kind: 'photo', strokes: [] });
+        if (!firstId) firstId = id;
+      }
+      inputSpPhoto.value = '';
+      saveAll(); renderSpotMedia();
+      if (firstId) openSketchEditor(firstId);
+    });
+
+    document.getElementById('btn-sp-blank').addEventListener('click', async () => {
+      const sp = getActiveSpot(); if (!sp) return;
+      const cv = document.createElement('canvas');
+      cv.width = 1200; cv.height = 900;
+      const c = cv.getContext('2d');
+      c.fillStyle = '#ffffff'; c.fillRect(0, 0, cv.width, cv.height);
+      c.strokeStyle = '#e2e8f0'; c.lineWidth = 1;
+      for (let x = 0; x <= cv.width; x += 40) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, cv.height); c.stroke(); }
+      for (let y = 0; y <= cv.height; y += 40) { c.beginPath(); c.moveTo(0, y); c.lineTo(cv.width, y); c.stroke(); }
+
+      const url = cv.toDataURL('image/png');
+      const id = 'med_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      await dbPut({ id, baseDataUrl: url, compositeDataUrl: url });
+      sp.media.push({ id, kind: 'blank', strokes: [] });
+      saveAll(); renderSpotMedia(); openSketchEditor(id);
+    });
+
+    function resizeImage(file, maxSide, q) {
+      return new Promise((res, rej) => {
+        const u = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(u);
+          const sc = Math.min(1, maxSide / Math.max(img.width, img.height));
+          const cv = document.createElement('canvas');
+          cv.width = Math.round(img.width * sc); cv.height = Math.round(img.height * sc);
+          cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+          res(cv.toDataURL('image/jpeg', q));
+        };
+        img.onerror = rej; img.src = u;
+      });
+    }
+
+    const skOverlay = document.getElementById('sketch-overlay');
+    const skStage = document.getElementById('sketch-stage');
+    const skCanvas = document.getElementById('sketch-canvas');
+    const skCtx = skCanvas.getContext('2d');
+    const sk = { id: null, img: null, strokes: [], tool: 'pen', color: '#ef4444', w: 4, stamp: 'N →', scale: 1, tx: 0, ty: 0, draw: false, cur: null, pinch: null };
+
+    async function openSketchEditor(id) {
+      const sp = getActiveSpot();
+      const meta = (sp?.media || []).find(m => m.id === id);
+      const rec = await dbGet(id).catch(() => null);
+      if (!meta || !rec) return;
+      sk.id = id;
+      sk.strokes = JSON.parse(JSON.stringify(meta.strokes || []));
+      document.getElementById('sk-title').textContent = `${sp.code} — スケッチ`;
+      const img = new Image();
+      img.onload = () => {
+        sk.img = img;
+        skOverlay.classList.remove('hidden');
+        const r = skStage.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        skCanvas.width = r.width * dpr; skCanvas.height = r.height * dpr;
+        skCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        resetSkView();
+      };
+      img.src = rec.baseDataUrl;
+    }
+
+    function resetSkView() {
+      if (!sk.img) return;
+      const r = skStage.getBoundingClientRect();
+      sk.scale = Math.min(r.width / sk.img.width, r.height / sk.img.height) * 0.94;
+      sk.tx = (r.width - sk.img.width * sk.scale) / 2;
+      sk.ty = (r.height - sk.img.height * sk.scale) / 2;
+      redrawSk();
+    }
+
+    function renderStroke(ctx, st) {
+      ctx.save();
+      ctx.strokeStyle = st.color; ctx.fillStyle = st.color; ctx.lineWidth = st.w;
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      if (st.tool === 'pen' && st.pts.length) {
+        ctx.beginPath(); ctx.moveTo(st.pts[0].x, st.pts[0].y);
+        st.pts.forEach(p => ctx.lineTo(p.x, p.y)); ctx.stroke();
+      } else if (st.tool === 'line' && st.pts.length >= 2) {
+        const a = st.pts[0], b = st.pts[st.pts.length - 1];
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      } else if (st.tool === 'arrow' && st.pts.length >= 2) {
+        const a = st.pts[0], b = st.pts[st.pts.length - 1];
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        const ang = Math.atan2(b.y - a.y, b.x - a.x), h = Math.max(14, st.w * 4);
+        ctx.beginPath(); ctx.moveTo(b.x, b.y);
+        ctx.lineTo(b.x - h * Math.cos(ang - 0.45), b.y - h * Math.sin(ang - 0.45));
+        ctx.lineTo(b.x - h * Math.cos(ang + 0.45), b.y - h * Math.sin(ang + 0.45));
+        ctx.closePath(); ctx.fill();
+      } else if (st.tool === 'stamp' && st.pts.length) {
+        const p = st.pts[0];
+        ctx.font = `bold ${Math.max(22, st.w * 6)}px sans-serif`;
+        ctx.strokeStyle = 'rgba(255,255,255,0.88)'; ctx.lineWidth = 4;
+        ctx.strokeText(st.text, p.x, p.y); ctx.fillText(st.text, p.x, p.y);
+      }
+      ctx.restore();
+    }
+
+    function redrawSk() {
+      const r = skStage.getBoundingClientRect();
+      skCtx.clearRect(0, 0, r.width, r.height);
+      if (!sk.img) return;
+      skCtx.save();
+      skCtx.translate(sk.tx, sk.ty); skCtx.scale(sk.scale, sk.scale);
+      skCtx.drawImage(sk.img, 0, 0);
+      sk.strokes.forEach(st => renderStroke(skCtx, st));
+      if (sk.cur) renderStroke(skCtx, sk.cur);
+      skCtx.restore();
+    }
+
+    function toImgPt(sx, sy) { return { x: (sx - sk.tx) / sk.scale, y: (sy - sk.ty) / sk.scale }; }
+
+    skCanvas.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      const rect = skCanvas.getBoundingClientRect();
+      if (e.touches.length === 2) {
+        sk.draw = false; sk.cur = null;
+        const t0 = e.touches[0], t1 = e.touches[1];
+        sk.pinch = { dist: Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY), cx: (t0.clientX + t1.clientX)/2 - rect.left, cy: (t0.clientY + t1.clientY)/2 - rect.top };
+        return;
+      }
+      if (e.touches.length === 1) startSk(e.touches[0].clientX - rect.left, e.touches[0].clientY - rect.top);
+    }, { passive: false });
+
+    skCanvas.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      const rect = skCanvas.getBoundingClientRect();
+      if (e.touches.length === 2 && sk.pinch) {
+        const t0 = e.touches[0], t1 = e.touches[1];
+        const nd = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+        const ncx = (t0.clientX + t1.clientX)/2 - rect.left, ncy = (t0.clientY + t1.clientY)/2 - rect.top;
+        const ns = Math.max(0.2, Math.min(8, sk.scale * (nd / Math.max(10, sk.pinch.dist))));
+        const ar = ns / sk.scale;
+        sk.tx = ncx - (sk.pinch.cx - sk.tx) * ar;
+        sk.ty = ncy - (sk.pinch.cy - sk.ty) * ar;
+        sk.scale = ns; sk.pinch = { dist: nd, cx: ncx, cy: ncy };
+        redrawSk(); return;
+      }
+      if (e.touches.length === 1 && sk.draw) moveSk(e.touches[0].clientX - rect.left, e.touches[0].clientY - rect.top);
+    }, { passive: false });
+
+    skCanvas.addEventListener('touchend', (e) => {
+      if (e.touches.length < 2) sk.pinch = null;
+      if (e.touches.length === 0) endSk();
+    });
+
+    skCanvas.addEventListener('mousedown', (e) => { const r = skCanvas.getBoundingClientRect(); startSk(e.clientX - r.left, e.clientY - r.top); });
+    window.addEventListener('mousemove', (e) => { if (!sk.draw) return; const r = skCanvas.getBoundingClientRect(); moveSk(e.clientX - r.left, e.clientY - r.top); });
+    window.addEventListener('mouseup', () => { if (sk.draw) endSk(); });
+
+    function startSk(sx, sy) {
+      const pt = toImgPt(sx, sy);
+      if (sk.tool === 'eraser') {
+        sk.draw = true;
+        sk.strokes = sk.strokes.filter(st => !st.pts.some(p => Math.hypot(p.x - pt.x, p.y - pt.y) < 24 / sk.scale));
+        redrawSk(); return;
+      }
+      if (sk.tool === 'stamp') {
+        sk.strokes.push({ tool: 'stamp', color: sk.color, w: sk.w, text: sk.stamp, pts: [pt] });
+        redrawSk(); return;
+      }
+      sk.draw = true;
+      sk.cur = { tool: sk.tool, color: sk.color, w: sk.w / Math.max(0.5, Math.min(2.5, sk.scale)), pts: [pt] };
+      redrawSk();
+    }
+
+    function moveSk(sx, sy) {
+      const pt = toImgPt(sx, sy);
+      if (sk.tool === 'eraser') {
+        sk.strokes = sk.strokes.filter(st => !st.pts.some(p => Math.hypot(p.x - pt.x, p.y - pt.y) < 24 / sk.scale));
+        redrawSk(); return;
+      }
+      if (!sk.cur) return;
+      if (sk.tool === 'pen') sk.cur.pts.push(pt);
+      else sk.cur.pts = [sk.cur.pts[0], pt];
+      redrawSk();
+    }
+
+    function endSk() { if (sk.cur) { sk.strokes.push(sk.cur); sk.cur = null; } sk.draw = false; redrawSk(); }
+
+    document.querySelectorAll('[data-sk-tool]').forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll('[data-sk-tool]').forEach(x => x.classList.remove('active'));
+      b.classList.add('active'); sk.tool = b.getAttribute('data-sk-tool');
+      document.getElementById('sk-stamp-row').classList.toggle('hidden', sk.tool !== 'stamp');
+    }));
+    document.querySelectorAll('[data-stamp]').forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll('[data-stamp]').forEach(x => x.classList.remove('active'));
+      b.classList.add('active'); sk.stamp = b.getAttribute('data-stamp');
+    }));
+    document.getElementById('sk-custom-txt').addEventListener('click', () => {
+      const t = prompt('図中のラベル文字:', '断層面'); if (t && t.trim()) sk.stamp = t.trim();
+    });
+    document.querySelectorAll('[data-sk-color]').forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll('[data-sk-color]').forEach(x => x.classList.remove('active'));
+      b.classList.add('active'); sk.color = b.getAttribute('data-sk-color');
+    }));
+    document.querySelectorAll('[data-sk-w]').forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll('[data-sk-w]').forEach(x => x.classList.remove('active'));
+      b.classList.add('active'); sk.w = parseInt(b.getAttribute('data-sk-w'), 10);
+    }));
+    document.getElementById('sk-undo').addEventListener('click', () => { sk.strokes.pop(); redrawSk(); });
+    document.getElementById('sk-reset').addEventListener('click', resetSkView);
+    document.getElementById('sk-cancel').addEventListener('click', () => skOverlay.classList.add('hidden'));
+
+    document.getElementById('sk-save').addEventListener('click', async () => {
+      const sp = getActiveSpot();
+      const meta = (sp?.media || []).find(m => m.id === sk.id);
+      const rec = await dbGet(sk.id).catch(() => null);
+      if (meta && rec && sk.img) {
+        meta.strokes = sk.strokes;
+        const out = document.createElement('canvas');
+        out.width = sk.img.width; out.height = sk.img.height;
+        const c = out.getContext('2d');
+        c.drawImage(sk.img, 0, 0);
+        sk.strokes.forEach(st => renderStroke(c, st));
+        rec.compositeDataUrl = out.toDataURL('image/jpeg', 0.88);
+        await dbPut(rec); thumbUrls.set(sk.id, rec.compositeDataUrl);
+        saveAll(); renderSpotMedia(); showToast('スケッチを保存しました');
+      }
+      skOverlay.classList.add('hidden');
+    });
+
+    /* =========================================================================
+       Export & Backup
+       ========================================================================= */
+    document.getElementById('btn-data-menu').addEventListener('click', () => document.getElementById('data-modal').classList.remove('hidden'));
+    document.getElementById('btn-close-data').addEventListener('click', () => document.getElementById('data-modal').classList.add('hidden'));
+
+    function stamp() { return new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19); }
+    function downloadBlob(blob, name) {
+      const u = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = u; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 1000);
+    }
+
+    document.getElementById('btn-out-geojson').addEventListener('click', () => {
+      const fc = {
+        type: 'FeatureCollection',
+        features: app.spots.map(sp => ({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [sp.lon, sp.lat] },
+          properties: { code: sp.code, datetime: sp.datetime, lithology: sp.lith, sample: sp.sample, color: sp.color, structures: sp.structures, memo: sp.memo }
+        }))
+      };
+      downloadBlob(new Blob([JSON.stringify(fc, null, 2)], { type: 'application/geo+json' }), `GeoFieldPin_${stamp()}.geojson`);
+      showToast('GeoJSONを書き出しました');
+    });
+
+    document.getElementById('btn-out-csv').addEventListener('click', () => {
+      const head = ['Code', 'DateTime', 'Latitude', 'Longitude', 'Lithology', 'Sample', 'Structures', 'Memo'];
+      const rows = app.spots.map(sp => {
+        const st = (sp.structures || []).map(x => `${x.type}:${String(x.strike).padStart(3,'0')}/${x.dip}`).join('; ');
+        return [sp.code, sp.datetime, sp.lat, sp.lon, sp.lith, sp.sample, st, sp.memo].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',');
+      });
+      downloadBlob(new Blob(['\uFEFF' + [head.join(','), ...rows].join('\r\n')], { type: 'text/csv;charset=utf-8;' }), `GeoFieldPin_${stamp()}.csv`);
+      showToast('CSVを書き出しました');
+    });
+
+    document.getElementById('btn-out-txt').addEventListener('click', () => {
+      const lines = [];
+      app.spots.forEach(sp => (sp.structures || []).forEach((st, i) => {
+        lines.push(`${String(Math.round(st.strike)).padStart(3, '0')}\t${String(Math.round(st.dip)).padStart(2, '0')}\t${sp.code.replace(/[^A-Za-z0-9_\-]/g, '')}_${st.type}_${i + 1}`);
+      }));
+      if (!lines.length) { showToast('構造データがありません'); return; }
+      downloadBlob(new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/plain;charset=us-ascii' }), `GeoFieldPin_Stereonet_${stamp()}.txt`);
+      showToast('Stereonet用TXTを書き出しました');
+    });
+
+    document.getElementById('btn-out-report').addEventListener('click', async () => {
+      let body = '';
+      for (const sp of app.spots) {
+        let imgs = '';
+        for (const m of (sp.media || [])) {
+          const u = await getMediaPreview(m.id);
+          if (u) imgs += `<img src="${u}" style="max-width:48%;border:1px solid #cbd5e1;border-radius:6px;margin:4px;">`;
+        }
+        const stTxt = (sp.structures || []).map(x => `[${escapeHtml(x.type)}] ${String(x.strike).padStart(3,'0')}°/${x.dip}° ${escapeHtml(x.note || '')}`).join(' / ');
+        body += `<div style="border:1px solid #94a3b8;border-radius:8px;padding:12px;margin-bottom:14px;">
+          <h2 style="margin:0 0 6px;color:${sp.color || '#0284c7'};">${escapeHtml(sp.code)} — ${escapeHtml(sp.lith || '岩相未記載')}</h2>
+          <div style="font-size:12px;color:#475569;margin-bottom:6px;">日時: ${escapeHtml(sp.datetime)} | 座標: ${sp.lat}, ${sp.lon} | 試料: ${escapeHtml(sp.sample || '-')}</div>
+          ${stTxt ? `<div style="font-family:monospace;font-size:12px;background:#f1f5f9;padding:6px;border-radius:4px;margin-bottom:6px;">構造: ${stTxt}</div>` : ''}
+          <pre style="white-space:pre-wrap;font-family:sans-serif;font-size:13px;">${escapeHtml(sp.memo || '')}</pre>
+          <div>${imgs}</div>
+        </div>`;
+      }
+      const doc = `<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><title>GeoFieldPin 野帳</title></head><body style="font-family:sans-serif;max-width:800px;margin:20px auto;padding:0 12px;"><h1>野外地質野帳レポート</h1>${body}</body></html>`;
+      downloadBlob(new Blob([doc], { type: 'text/html;charset=utf-8;' }), `GeoFieldPin_Report_${stamp()}.html`);
+      showToast('HTML野帳を書き出しました');
+    });
+
+    document.getElementById('btn-backup-save').addEventListener('click', async () => {
+      const images = {};
+      for (const sp of app.spots) {
+        for (const m of (sp.media || [])) {
+          const rec = await dbGet(m.id).catch(() => null);
+          if (rec) images[m.id] = { baseDataUrl: rec.baseDataUrl, compositeDataUrl: rec.compositeDataUrl };
+        }
+      }
+      downloadBlob(new Blob([JSON.stringify({ app: 'GeoFieldPin', version: 2, exportedAt: new Date().toISOString(), lithPresets: app.lithPresets, declination: app.declination, spots: app.spots, images }, null, 2)], { type: 'application/json' }), `GeoFieldPin_Backup_${stamp()}.json`);
+      showToast('バックアップを保存しました');
+    });
+
+    document.getElementById('input-backup-load').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0]; if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        if (!Array.isArray(parsed.spots)) throw new Error('Invalid');
+        if (parsed.images && typeof parsed.images === 'object') {
+          for (const [id, imgObj] of Object.entries(parsed.images)) { await dbPut({ id, ...imgObj }); thumbUrls.delete(id); }
+        }
+        app.spots = parsed.spots;
+        if (Array.isArray(parsed.lithPresets)) app.lithPresets = parsed.lithPresets;
+        app.activeSpotId = app.spots[0]?.id || null;
+        saveAll(); renderMarkers();
+        document.getElementById('data-modal').classList.add('hidden');
+        showToast(`${app.spots.length} 地点を復元しました`);
+      } catch (err) { showToast('読み込みに失敗しました'); }
+      finally { e.target.value = ''; }
+    });
+
+    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(err => console.warn('SW register failed', err));
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      updateNetBadge();
+      loadAll();
+      await initMap();
+    });
+  </script>
+</body>
+</html>
