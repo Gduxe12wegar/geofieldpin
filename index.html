@@ -54,9 +54,25 @@
     /* ===== Map Canvas ===== */
     #map {
       position: fixed;
-      inset: 0;
+      top: env(safe-area-inset-top, 0px);
+      left: 0;
+      right: 0;
+      bottom: 0;
       z-index: 1;
       background: #1e293b;
+    }
+
+    /* ステータスバー／ダイナミックアイランド領域は地図を透かさず単色で塗る */
+    body::before {
+      content: "";
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: env(safe-area-inset-top, 0px);
+      background: var(--bg);
+      z-index: 30;
+      pointer-events: none;
     }
 
     /* ===== Top Header (Compact 1-row for Mobile) ===== */
@@ -636,6 +652,7 @@
   <div class="top-bar">
     <div class="brand-pill" title="GeoFieldPin" style="padding:5px;">
       <div class="brand-logo" style="width:32px;height:32px;border-radius:10px;">GP</div>
+      <span style="font-size:11px;font-weight:700;padding:0 8px 0 6px;white-space:nowrap;"><span class="net-dot" id="net-dot"></span><span id="net-txt">オンライン</span></span>
     </div>
 
     <div class="top-actions">
@@ -663,7 +680,7 @@
   <div class="bottom-dock">
     <button type="button" class="dock-btn dock-blue" id="btn-add-gps">
       <span class="ico">📍</span>
-      <span>現在地にピン＋測定</span>
+      <span>現在地にピン</span>
     </button>
     <button type="button" class="dock-btn dock-green" id="btn-add-tap">
       <span class="ico">👆</span>
@@ -1159,6 +1176,10 @@
       } catch (e) {}
       const lbl = document.getElementById('spot-total-lbl'); if (lbl) lbl.textContent = `${app.spots.length}地点`;
       document.getElementById('clino-declination').value = app.declination;
+      document.getElementById('chk-geol').checked = app.geolVisible;
+      const pct = Math.round(app.geolOpacity * 100);
+      document.getElementById('rng-geol-opacity').value = pct;
+      document.getElementById('lbl-geol-opacity').textContent = `${pct}%`;
     }
 
     function getActiveSpot() {
@@ -1267,7 +1288,9 @@
                 cv.getContext('2d').drawImage(bmp, (coords.x % factor) * sw, (coords.y % factor) * sh, sw, sh, 0, 0, 256, 256);
                 img.src = cv.toDataURL();
               } else {
-                img.src = URL.createObjectURL(blob);
+                const objUrl = URL.createObjectURL(blob);
+                img.addEventListener('load', () => URL.revokeObjectURL(objUrl), { once: true });
+                img.src = objUrl;
               }
               done(null, img);
             } catch (e) {
@@ -1332,12 +1355,19 @@
 
     async function initMap() {
       await ensureLeaflet();
-      app.map = L.map('map', { zoomControl: false, maxZoom: 21 }).setView([34.185, 131.471], 13);
+      app.map = L.map('map', { zoomControl: false, maxZoom: 21, doubleClickZoom: false }).setView([34.185, 131.471], 13);
       applyMapLayers();
       app.markersLayer = L.layerGroup().addTo(app.map);
 
       app.map.on('click', (e) => {
         if (!app.tapPlaceMode) return;
+        app.tapPlaceMode = false;
+        document.getElementById('tap-banner').classList.add('hidden');
+        createSpotAt(e.latlng.lat, e.latlng.lng, null, true);
+      });
+
+      // ダブルタップ（PCではダブルクリック）でピン入力
+      app.map.on('dblclick', (e) => {
         app.tapPlaceMode = false;
         document.getElementById('tap-banner').classList.add('hidden');
         createSpotAt(e.latlng.lat, e.latlng.lng, null, true);
@@ -1430,7 +1460,12 @@
 
     /* ===== Spot Creation & Sheet ===== */
     function createSpotAt(lat, lon, acc = null, openAfter = true) {
-      const num = app.spots.length + 1;
+      const used = new Set(app.spots.map(x => x.code));
+      let num = app.spots.reduce((mx, x) => {
+        const m = /^Loc\.(\d+)$/.exec(x.code || '');
+        return m ? Math.max(mx, parseInt(m[1], 10)) : mx;
+      }, 0) + 1;
+      while (used.has(`Loc.${String(num).padStart(2, '0')}`)) num++;
       const sp = {
         id: 'sp_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
         code: `Loc.${String(num).padStart(2, '0')}`,
@@ -1692,9 +1727,7 @@
           const { latitude, longitude, accuracy } = pos.coords;
           if (app.map) app.map.setView([latitude, longitude], 17);
           const sp = createSpotAt(latitude, longitude, accuracy, true);
-          switchSheetTab('struct');
           showToast(`${sp.code} を配置 (±${Math.round(accuracy)}m)`);
-          openClinometer();
         },
         () => showToast('現在地を取得できませんでした'),
         { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 }
@@ -1939,8 +1972,15 @@
     }
 
     document.getElementById('btn-launch-clino').addEventListener('click', openClinometer);
+    function stopClinoSensors() {
+      window.removeEventListener('deviceorientationabsolute', handleDeviceOrientation, true);
+      window.removeEventListener('deviceorientation', handleDeviceOrientation, true);
+      clino.listening = false;
+      clino.iosOffset = null;
+    }
     document.getElementById('btn-close-clino').addEventListener('click', () => {
       document.getElementById('clino-overlay').classList.add('hidden');
+      stopClinoSensors();
     });
 
     document.getElementById('clino-declination').addEventListener('change', (e) => {
@@ -2170,11 +2210,14 @@
 
     inputSpPhoto.addEventListener('change', async (e) => {
       const files = Array.from(e.target.files || []);
+      e.target.value = '';
       const sp = getActiveSpot();
       if (!files.length || !sp) return;
       let firstId = null;
       for (const f of files) {
-        const url = await resizeImage(f, 1600, 0.85);
+        let url;
+        try { url = await resizeImage(f, 1600, 0.85); }
+        catch (err) { showToast('読み込めない画像をスキップしました'); continue; }
         const id = 'med_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
         await dbPut({ id, baseDataUrl: url, compositeDataUrl: url });
         sp.media.push({ id, kind: 'photo', strokes: [] });
@@ -2222,7 +2265,7 @@
     const skStage = document.getElementById('sketch-stage');
     const skCanvas = document.getElementById('sketch-canvas');
     const skCtx = skCanvas.getContext('2d');
-    const sk = { id: null, img: null, strokes: [], tool: 'pen', color: '#ef4444', w: 4, stamp: 'N →', scale: 1, tx: 0, ty: 0, draw: false, cur: null, pinch: null };
+    const sk = { id: null, img: null, strokes: [], tool: 'pen', color: '#ef4444', w: 4, stamp: 'N →', scale: 1, tx: 0, ty: 0, draw: false, cur: null, pinch: null, undoStack: [] };
 
     async function openSketchEditor(id) {
       const sp = getActiveSpot();
@@ -2230,6 +2273,7 @@
       const rec = await dbGet(id).catch(() => null);
       if (!meta || !rec) return;
       sk.id = id;
+      sk.undoStack = [];
       sk.strokes = JSON.parse(JSON.stringify(meta.strokes || []));
       document.getElementById('sk-title').textContent = `${sp.code} — スケッチ`;
       const img = new Image();
@@ -2337,10 +2381,12 @@
       const pt = toImgPt(sx, sy);
       if (sk.tool === 'eraser') {
         sk.draw = true;
+        sk.undoStack.push(sk.strokes.slice());
         sk.strokes = sk.strokes.filter(st => !st.pts.some(p => Math.hypot(p.x - pt.x, p.y - pt.y) < 24 / sk.scale));
         redrawSk(); return;
       }
       if (sk.tool === 'stamp') {
+        sk.undoStack.push(sk.strokes.slice());
         sk.strokes.push({ tool: 'stamp', color: sk.color, w: sk.w, text: sk.stamp, pts: [pt] });
         redrawSk(); return;
       }
@@ -2361,7 +2407,7 @@
       redrawSk();
     }
 
-    function endSk() { if (sk.cur) { sk.strokes.push(sk.cur); sk.cur = null; } sk.draw = false; redrawSk(); }
+    function endSk() { if (sk.cur) { sk.undoStack.push(sk.strokes.slice()); sk.strokes.push(sk.cur); sk.cur = null; } sk.draw = false; redrawSk(); }
 
     document.querySelectorAll('[data-sk-tool]').forEach(b => b.addEventListener('click', () => {
       document.querySelectorAll('[data-sk-tool]').forEach(x => x.classList.remove('active'));
@@ -2383,7 +2429,7 @@
       document.querySelectorAll('[data-sk-w]').forEach(x => x.classList.remove('active'));
       b.classList.add('active'); sk.w = parseInt(b.getAttribute('data-sk-w'), 10);
     }));
-    document.getElementById('sk-undo').addEventListener('click', () => { sk.strokes.pop(); redrawSk(); });
+    document.getElementById('sk-undo').addEventListener('click', () => { if (sk.undoStack.length) sk.strokes = sk.undoStack.pop(); redrawSk(); });
     document.getElementById('sk-reset').addEventListener('click', resetSkView);
     document.getElementById('sk-cancel').addEventListener('click', () => skOverlay.classList.add('hidden'));
 
@@ -2491,11 +2537,21 @@
       try {
         const parsed = JSON.parse(await file.text());
         if (!Array.isArray(parsed.spots)) throw new Error('Invalid');
+        if (!confirm(`現在の ${app.spots.length} 地点のデータをバックアップの ${parsed.spots.length} 地点で置き換えます。\nいまのデータは失われます。よろしいですか？`)) return;
+        const oldMediaIds = app.spots.flatMap(sp => (sp.media || []).map(m => m.id));
         if (parsed.images && typeof parsed.images === 'object') {
           for (const [id, imgObj] of Object.entries(parsed.images)) { await dbPut({ id, ...imgObj }); thumbUrls.delete(id); }
         }
+        const newMediaIds = new Set(parsed.spots.flatMap(sp => (sp.media || []).map(m => m.id)));
+        for (const id of oldMediaIds) {
+          if (!newMediaIds.has(id)) { await dbDelete(id).catch(() => {}); thumbUrls.delete(id); }
+        }
         app.spots = parsed.spots;
-        if (Array.isArray(parsed.lithPresets)) app.lithPresets = parsed.lithPresets;
+        if (Array.isArray(parsed.lithPresets) && parsed.lithPresets.length) app.lithPresets = parsed.lithPresets;
+        if (typeof parsed.declination === 'number') {
+          app.declination = parsed.declination;
+          document.getElementById('clino-declination').value = app.declination;
+        }
         app.activeSpotId = app.spots[0]?.id || null;
         saveAll(); renderMarkers();
         document.getElementById('data-modal').classList.add('hidden');
