@@ -39,7 +39,9 @@
       margin: 0;
       padding: 0;
       width: 100%;
-      height: 100%;
+      height: 100vh;
+      height: 100dvh;
+      min-height: 100%;
       overflow: hidden;
       font-family: var(--font-sans);
       background: var(--bg);
@@ -75,8 +77,6 @@
 
     .brand-pill {
       background: rgba(15, 23, 42, 0.92);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
       color: #f8fafc;
       border: 1px solid rgba(148, 163, 184, 0.25);
       border-radius: 14px;
@@ -118,8 +118,6 @@
 
     .top-btn {
       background: rgba(15, 23, 42, 0.92);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
       color: #f8fafc;
       border: 1px solid rgba(148, 163, 184, 0.25);
       border-radius: 14px;
@@ -192,8 +190,6 @@
       height: 46px;
       border-radius: 15px;
       background: rgba(15, 23, 42, 0.92);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
       color: #f8fafc;
       border: 1px solid rgba(148, 163, 184, 0.3);
       font-size: 18px;
@@ -638,14 +634,8 @@
 
   <!-- 上部バー（スマホ1行収まり） -->
   <div class="top-bar">
-    <div class="brand-pill">
-      <div class="brand-logo">GP</div>
-      <div>
-        <div style="font-size:13px;font-weight:800;line-height:1.1;">GeoFieldPin</div>
-        <div style="font-size:10px;color:#cbd5e1;margin-top:2px;">
-          <span id="net-dot" class="net-dot"></span><span id="net-txt">オンライン</span> ・ <span id="spot-total-lbl">0地点</span>
-        </div>
-      </div>
+    <div class="brand-pill" title="GeoFieldPin" style="padding:5px;">
+      <div class="brand-logo" style="width:32px;height:32px;border-radius:10px;">GP</div>
     </div>
 
     <div class="top-actions">
@@ -1149,7 +1139,7 @@
           declination: app.declination
         }));
       } catch (e) {}
-      document.getElementById('spot-total-lbl').textContent = `${app.spots.length}地点`;
+      const lbl = document.getElementById('spot-total-lbl'); if (lbl) lbl.textContent = `${app.spots.length}地点`;
     }
 
     function loadAll() {
@@ -1167,7 +1157,7 @@
           if (typeof d.declination === 'number') app.declination = d.declination;
         }
       } catch (e) {}
-      document.getElementById('spot-total-lbl').textContent = `${app.spots.length}地点`;
+      const lbl = document.getElementById('spot-total-lbl'); if (lbl) lbl.textContent = `${app.spots.length}地点`;
       document.getElementById('clino-declination').value = app.declination;
     }
 
@@ -1198,6 +1188,7 @@
     function updateNetBadge() {
       const dot = document.getElementById('net-dot');
       const txt = document.getElementById('net-txt');
+      if (!dot || !txt) return;
       if (navigator.onLine) {
         dot.classList.remove('offline');
         txt.textContent = 'オンライン';
